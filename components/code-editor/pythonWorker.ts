@@ -26,6 +26,37 @@ const PYODIDE_LOCAL = '/pyodide/pyodide.mjs';
 const PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.mjs';
 
 /**
+ * Name the time zone in English, whatever language the browser is in.
+ *
+ * Emscripten's tzset() takes the zone's name from
+ * `date.toLocaleTimeString(undefined, { timeZoneName: 'short' })`. With no
+ * locale given, that answers in the browser's language: "GMT+3" in English,
+ * "غرينتش+٣" in Arabic. The name becomes C's `tzname`, and CPython's `time`
+ * module will not start with a non-ASCII one. `zipimport` imports `time`, so
+ * it fails too, the standard library (shipped as a zip) can no longer be
+ * imported, and Python exits before running a line: "init_fs_encoding: failed
+ * to get the Python codec of the filesystem encoding". That was every student
+ * whose browser was set to Arabic, whatever language the Academy was in.
+ *
+ * Nothing passed to loadPyodide reaches this: tzset ignores TZ, and LANG
+ * (which Pyodide also takes from the browser) starts fine in Arabic. So the
+ * call itself is given a locale. A call that names its own locale is passed
+ * through as it was.
+ *
+ * It is left in place after startup: this worker belongs to Python, and
+ * nothing in it shows a time to a person.
+ */
+function nameTimeZoneInEnglish(): void {
+  const proto = Date.prototype as unknown as { toLocaleTimeString: (...args: unknown[]) => string };
+  const original = proto.toLocaleTimeString;
+  proto.toLocaleTimeString = function (this: Date, locales?: unknown, options?: unknown) {
+    return original.call(this, locales === undefined ? 'en-US' : locales, options);
+  };
+}
+
+nameTimeZoneInEnglish();
+
+/**
  * Import name to Pyodide package, for the packages the curriculum actually
  * teaches. This is an allowlist on purpose: every wheel here is vendored into
  * /pyodide/ by scripts/copy-pyodide.mjs and SHA-256 checked at build time, so
@@ -151,7 +182,13 @@ async function loadRuntime(): Promise<any> {
     try {
       const mod = await import(/* @vite-ignore */ PYODIDE_LOCAL);
       pyodide = await mod.loadPyodide({ indexURL: '/pyodide/' });
-    } catch {
+    } catch (err: any) {
+      /* The CDN is for a copy of ours that is missing or would not download.
+         When ours arrived and Python itself exited while starting, the CDN's
+         copy is the same version and exits the same way, only after the
+         whole runtime has downloaded a second time, with "Loading Python..."
+         on screen throughout. */
+      if (err?.name === 'ExitStatus') throw err;
       const mod = await import(/* @vite-ignore */ PYODIDE_CDN);
       pyodide = await mod.loadPyodide();
     }
@@ -215,6 +252,18 @@ type WarmupRequest = { type: 'warmup' };
 const post = (payload: Record<string, unknown>) =>
   (self as unknown as Worker).postMessage(payload);
 
+/**
+ * Tell the page that Python would not start, so it throws this worker away.
+ *
+ * Retrying inside the same worker is not a clean retry: a module import that
+ * failed can stay failed for the life of the worker, and a runtime that exited
+ * part way leaves its state behind. So the page answers every waiting Run with
+ * this message and starts the next one on a fresh worker.
+ */
+function loadFailed(err: any): void {
+  post({ type: 'load-failed', error: `Could not start Python: ${err?.message ?? String(err)}` });
+}
+
 async function run({ id, code, stdin }: RunRequest): Promise<void> {
   const start = performance.now();
   const done = (payload: Record<string, unknown>) => post({ type: 'result', id, ...payload });
@@ -223,11 +272,7 @@ async function run({ id, code, stdin }: RunRequest): Promise<void> {
   try {
     py = await loadRuntime();
   } catch (err: any) {
-    done({
-      output: '',
-      error: `Could not start Python: ${err?.message ?? String(err)}`,
-      durationMs: Math.round(performance.now() - start),
-    });
+    loadFailed(err);
     return;
   }
 
@@ -305,13 +350,14 @@ sys.stderr = sys.__stderr__
 self.onmessage = (event: MessageEvent<RunRequest | WarmupRequest>) => {
   const data = event.data;
   if (data?.type === 'warmup') {
-    void loadRuntime().then(
-      () => post({ type: 'ready' }),
-      () => undefined
-    );
+    void loadRuntime().then(() => post({ type: 'ready' }), loadFailed);
     return;
   }
   if (data?.type === 'run') {
-    void run(data).then(() => post({ type: 'ready' }));
+    /* 'ready' means the runtime is loaded, so not after a Run that could not
+       load it: the next Run would say "Running..." while it loads again. */
+    void run(data).then(() => {
+      if (pyodide) post({ type: 'ready' });
+    });
   }
 };

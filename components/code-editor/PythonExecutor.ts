@@ -61,9 +61,9 @@ const pending = new Map<number, PendingRun>();
 /**
  * Hand every waiting caller the same answer and drop the worker.
  *
- * Used when the worker is terminated (a run that overran, a load that hung)
- * or died on its own: either way the replies are never coming, and the next
- * run starts a fresh runtime.
+ * Used when the worker is terminated (a run that overran, a load that hung),
+ * died on its own, or reported that Python would not start: either way the
+ * replies are never coming, and the next run starts a fresh runtime.
  */
 function discardWorker(reason: string): void {
   const waiting = [...pending.values()];
@@ -85,9 +85,18 @@ function getWorker(): Worker {
   const w = new Worker(new URL('./pythonWorker.ts', import.meta.url), { type: 'module' });
 
   w.onmessage = (event: MessageEvent<any>) => {
+    /* A worker already thrown away can still have replies in flight. They
+       must not reach its replacement: a late 'load-failed' would discard it. */
+    if (worker !== w) return;
     const data = event.data;
     if (data?.type === 'ready') {
       ready = true;
+      return;
+    }
+    if (data?.type === 'load-failed') {
+      /* Python would not start. Every Run waiting on it is told why, and the
+         next one starts on a fresh worker rather than retrying in this one. */
+      discardWorker(data.error || 'Could not start Python. Try running again.');
       return;
     }
     if (data?.type === 'started') {
@@ -115,7 +124,9 @@ function getWorker(): Worker {
     }
   };
 
-  w.onerror = () => discardWorker('The Python runtime stopped unexpectedly. Try running again.');
+  w.onerror = () => {
+    if (worker === w) discardWorker('The Python runtime stopped unexpectedly. Try running again.');
+  };
 
   worker = w;
   return w;
