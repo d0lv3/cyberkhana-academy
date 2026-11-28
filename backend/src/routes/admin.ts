@@ -9,11 +9,233 @@ import { verifyStepUp } from '../middleware/reauth';
 import { currentMonthKey } from '../utils/time';
 import { cleanTags, TAG_MAX } from '../shared/tags';
 import { purgeAccount } from '../utils/accountDeletion';
+import { getAdminOverview } from '../utils/adminOverview';
+import { readAdminLog, recordAdminAction } from '../utils/adminLog';
+import { getContentHealth, getMemberMakeup } from '../utils/adminInsights';
+import {
+  findPublished,
+  setSpotlight,
+  setStartHere,
+  startHereOf,
+  SpotlightProblem,
+} from '../utils/spotlight';
+import SiteSpotlight, { SPOTLIGHT_DOC_ID } from '../models/SiteSpotlight';
+import {
+  SPOTLIGHT_KINDS,
+  SPOTLIGHT_LABELS,
+  SPOTLIGHT_MESSAGE_MAX,
+  type AdminSpotlight,
+} from '../shared/spotlight';
+import { OVERVIEW_RANGES, type OverviewRange } from '../shared/adminOverview';
 
 const router = Router();
 
 // Every route here is admin-only.
 router.use(authenticate, requireAdmin);
+
+/* And nothing it answers is kept by a browser cache, a proxy or Cloudflare:
+   these replies carry members' emails and the Academy's own figures, and a
+   cached copy would outlive the admin role it was fetched with. */
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
+
+/* ── GET /api/admin/overview?range=30|90|365 ── the admin dashboard: headline
+ * counts, activity and signups per day, how far members get, and who was on
+ * most recently. Read-only, and at most a minute old (utils/adminOverview.ts). */
+const overviewQuery = z
+  .object({ range: z.enum(OVERVIEW_RANGES.map(String) as [string, ...string[]]).default('30') })
+  .strict();
+
+router.get('/overview', async (req: AuthRequest, res) => {
+  const parsed = overviewQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid range' });
+    return;
+  }
+  try {
+    res.json(await getAdminOverview(Number(parsed.data.range) as OverviewRange));
+  } catch (err) {
+    logger.error('admin.overview_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not load the overview' });
+  }
+});
+
+/* ── GET /api/admin/overview/content ── paths, modules and ratings: how many
+ * start, how many finish, where learners stop, what is rated lowest. */
+router.get('/overview/content', async (req: AuthRequest, res) => {
+  if (Object.keys(req.query).length) {
+    res.status(400).json({ error: 'Unexpected parameters' });
+    return;
+  }
+  try {
+    res.json(await getContentHealth());
+  } catch (err) {
+    logger.error('admin.content_health_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not load content health' });
+  }
+});
+
+/* ── GET /api/admin/overview/members ── who the members are, in totals:
+ * roles, language, universities. */
+router.get('/overview/members', async (req: AuthRequest, res) => {
+  if (Object.keys(req.query).length) {
+    res.status(400).json({ error: 'Unexpected parameters' });
+    return;
+  }
+  try {
+    res.json(await getMemberMakeup());
+  } catch (err) {
+    logger.error('admin.member_makeup_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not load member totals' });
+  }
+});
+
+/* ── GET /api/admin/spotlight ── the Spotlight and the start-here pick, as
+ * the editor needs them: including a spotlight whose end date has passed. */
+router.get('/spotlight', async (req: AuthRequest, res) => {
+  if (Object.keys(req.query).length) {
+    res.status(400).json({ error: 'Unexpected parameters' });
+    return;
+  }
+  try {
+    // Straight from the database, not the members' half-minute copy.
+    const doc = await SiteSpotlight.findById(SPOTLIGHT_DOC_ID).lean();
+    const s = doc?.spotlight ?? null;
+    const startHere = startHereOf({ startHere: doc?.startHere ?? null });
+    const [spotTitle, startTitle] = await Promise.all([
+      s ? findPublished(s) : null,
+      startHere.kind === 'fundamentals' ? null : findPublished(startHere),
+    ]);
+    const body: AdminSpotlight = {
+      spotlight: s
+        ? {
+            key: s.key,
+            kind: s.kind,
+            id: s.id,
+            label: s.label,
+            message: { en: s.message?.en ?? '', ar: s.message?.ar ?? '' },
+            endsAt: s.endsAt ? new Date(s.endsAt).toISOString() : null,
+            setAt: new Date(s.setAt).toISOString(),
+            title: spotTitle?.title ?? null,
+          }
+        : null,
+      ended: !!s?.endsAt && new Date(s.endsAt) <= new Date(),
+      startHere: { ...startHere, ...(startHere.kind === 'fundamentals' ? {} : { title: startTitle?.title ?? null }) },
+    };
+    res.json(body);
+  } catch (err) {
+    logger.error('admin.spotlight_read_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not load the spotlight' });
+  }
+});
+
+/* ── PUT /api/admin/spotlight ── put a course in the spotlight, or take it
+ * down with { spotlight: null }. The course must be published. */
+const messageText = z.string().max(SPOTLIGHT_MESSAGE_MAX * 2);
+const spotlightBody = z
+  .object({
+    spotlight: z
+      .object({
+        kind: z.enum(SPOTLIGHT_KINDS),
+        id: z.string().trim().min(1).max(160),
+        label: z.enum(SPOTLIGHT_LABELS),
+        message: z.object({ en: messageText, ar: messageText }).strict(),
+        endsAt: z.string().datetime().nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+
+router.put('/spotlight', async (req: AuthRequest, res) => {
+  const parsed = spotlightBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid spotlight' });
+    return;
+  }
+  try {
+    const input = parsed.data.spotlight;
+    const found = await setSpotlight(input, req.user!._id as mongoose.Types.ObjectId);
+    logger.info('admin.spotlight_changed', { by: String(req.user!._id), kind: input?.kind, id: input?.id });
+    await recordAdminAction(
+      req.user!,
+      'spotlight_changed',
+      null,
+      input
+        ? { kind: input.kind, id: input.id, title: found?.title ?? null, label: input.label, endsAt: input.endsAt }
+        : { cleared: true }
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof SpotlightProblem) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    logger.error('admin.spotlight_change_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not save the spotlight' });
+  }
+});
+
+/* ── PUT /api/admin/spotlight/start-here ── where members with nothing
+ * started begin: Fundamentals, or a published path or module. */
+const startHereBody = z
+  .object({
+    startHere: z.union([
+      z.object({ kind: z.literal('fundamentals') }).strict(),
+      z.object({ kind: z.enum(SPOTLIGHT_KINDS), id: z.string().trim().min(1).max(160) }).strict(),
+    ]),
+  })
+  .strict();
+
+router.put('/spotlight/start-here', async (req: AuthRequest, res) => {
+  const parsed = startHereBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid choice' });
+    return;
+  }
+  try {
+    const choice = parsed.data.startHere;
+    const found = await setStartHere(choice);
+    logger.info('admin.start_here_changed', { by: String(req.user!._id), kind: choice.kind });
+    await recordAdminAction(req.user!, 'start_here_changed', null, {
+      kind: choice.kind,
+      ...('id' in choice ? { id: choice.id, title: found.title } : {}),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof SpotlightProblem) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    logger.error('admin.start_here_change_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not save the starting point' });
+  }
+});
+
+/* ── GET /api/admin/log?cursor=… ── what admins have done, newest first, a
+ * page at a time. `cursor` is the `next` of the page before. */
+const logQuery = z.object({ cursor: z.string().max(80).optional() }).strict();
+
+router.get('/log', async (req: AuthRequest, res) => {
+  const parsed = logQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request' });
+    return;
+  }
+  try {
+    const page = await readAdminLog(parsed.data.cursor);
+    if (!page) {
+      res.status(400).json({ error: 'Invalid cursor' });
+      return;
+    }
+    res.json(page);
+  } catch (err) {
+    logger.error('admin.log_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not load the admin log' });
+  }
+});
 
 function adminUserShape(user: IUser) {
   return {
@@ -43,16 +265,32 @@ function escapeRegex(input: string): string {
 
 const USERS_MAX_LIMIT = 100;
 
-/* ── GET /api/admin/users?q=<search>&skip=…&limit=… ── a page of members, and
- * how many there are in all.
- * Members who have asked to be deleted come first, soonest due first: they are
- * the rows an admin most needs to see. Everyone else follows, newest first.
- * `total` counts every member the search matches rather than the page in hand,
- * so the studio can say how many there are and keep asking until it has them. */
+/* ── GET /api/admin/users?q=<search>&filter=leaving&skip=…&limit=… ── a page
+ * of members, newest first, and how many there are in all.
+ * `filter=leaving` keeps only the accounts waiting out their days before
+ * deletion. `total` counts every member the search and filter match, and
+ * `leaving` how many of the search's matches are waiting to be deleted,
+ * whatever the filter, so the page can show that number on its button.
+ * The `_id` in the sort settles ties, which keeps a row from turning up on
+ * two pages or on none. */
+const usersQuery = z
+  .object({
+    q: z.string().max(200).optional(),
+    filter: z.enum(['all', 'leaving']).optional(),
+    skip: z.string().regex(/^\d{1,7}$/).optional(),
+    limit: z.string().regex(/^\d{1,3}$/).optional(),
+  })
+  .strict();
+
 router.get('/users', async (req: AuthRequest, res) => {
+  const parsed = usersQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request' });
+    return;
+  }
   try {
-    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
-    const filter = q
+    const q = (parsed.data.q ?? '').trim().slice(0, 80);
+    const search = q
       ? {
           $or: [
             { email: { $regex: escapeRegex(q), $options: 'i' } },
@@ -61,42 +299,18 @@ router.get('/users', async (req: AuthRequest, res) => {
           ],
         }
       : {};
-    const limit = Math.min(
-      USERS_MAX_LIMIT,
-      Math.max(1, parseInt(String(req.query.limit ?? USERS_MAX_LIMIT), 10) || USERS_MAX_LIMIT)
-    );
-    const skip = Math.max(0, parseInt(String(req.query.skip ?? 0), 10) || 0);
+    const leavingFilter = { ...search, deletionScheduledFor: { $exists: true } };
+    const filter = parsed.data.filter === 'leaving' ? leavingFilter : search;
+    const limit = Math.min(USERS_MAX_LIMIT, Math.max(1, Number(parsed.data.limit ?? USERS_MAX_LIMIT) || USERS_MAX_LIMIT));
+    const skip = Math.max(0, Number(parsed.data.skip ?? 0) || 0);
 
-    const leavingFilter = { ...filter, deletionScheduledFor: { $exists: true } };
-    const othersFilter = { ...filter, deletionScheduledFor: { $exists: false } };
-    const [leavingCount, othersCount] = await Promise.all([
+    const [users, total, leaving] = await Promise.all([
+      User.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
+      User.countDocuments(filter),
       User.countDocuments(leavingFilter),
-      User.countDocuments(othersFilter),
     ]);
 
-    /* One list in two stretches, so `skip` runs through the members leaving
-       before it reaches anyone else. The `_id` in each sort settles ties, which
-       keeps a row from turning up on two pages or on none. */
-    const leaving =
-      skip < leavingCount
-        ? await User.find(leavingFilter)
-            .sort({ deletionScheduledFor: 1, _id: 1 })
-            .skip(skip)
-            .limit(limit)
-        : [];
-    const room = limit - leaving.length;
-    const others =
-      room > 0
-        ? await User.find(othersFilter)
-            .sort({ createdAt: -1, _id: -1 })
-            .skip(Math.max(0, skip - leavingCount))
-            .limit(room)
-        : [];
-
-    res.json({
-      users: [...leaving, ...others].map(adminUserShape),
-      total: leavingCount + othersCount,
-    });
+    res.json({ users: users.map(adminUserShape), total, leaving });
   } catch (err) {
     logger.error('admin.users_list_failed', { error: String(err) });
     res.status(500).json({ error: 'Could not load users' });
@@ -156,6 +370,7 @@ router.patch('/users/:id/role', async (req: AuthRequest, res) => {
       from: previous,
       to: parsed.data.role,
     });
+    await recordAdminAction(req.user!, 'role_changed', target, { from: previous, to: parsed.data.role });
     res.json({ user: adminUserShape(target) });
   } catch (err) {
     logger.error('admin.role_change_failed', { error: String(err) });
@@ -202,6 +417,7 @@ router.patch('/users/:id/ban', async (req: AuthRequest, res) => {
       target: id,
       banned: parsed.data.banned,
     });
+    await recordAdminAction(req.user!, 'ban_changed', target, { banned: parsed.data.banned });
     res.json({ user: adminUserShape(target) });
   } catch (err) {
     logger.error('admin.ban_change_failed', { error: String(err) });
@@ -259,6 +475,8 @@ router.delete('/users/:id', async (req: AuthRequest, res) => {
       return;
     }
     await purgeAccount(target, 'admin', String(req.user!._id));
+    // The account and its name are gone, so the entry names nobody.
+    await recordAdminAction(req.user!, 'account_deleted', 'deleted', { role: target.role });
     res.json({ ok: true });
   } catch (err) {
     logger.error('admin.user_delete_failed', { target: id, error: String(err) });
@@ -321,6 +539,7 @@ router.patch('/users/:id/permissions', async (req: AuthRequest, res) => {
       target: id,
       permissions: target.creatorPermissions,
     });
+    await recordAdminAction(req.user!, 'permissions_changed', target, { permissions: target.creatorPermissions });
     res.json({ user: adminUserShape(target) });
   } catch (err) {
     logger.error('admin.permissions_change_failed', { error: String(err) });
@@ -395,6 +614,7 @@ router.post('/points/reset', async (req: AuthRequest, res) => {
       by: String(req.user!._id),
       affected: result.modifiedCount,
     });
+    await recordAdminAction(req.user!, 'points_reset', null, { affected: result.modifiedCount });
     res.json({ ok: true, affected: result.modifiedCount });
   } catch (err) {
     logger.error('admin.points_reset_failed', { error: String(err) });
@@ -474,6 +694,10 @@ router.post('/users/:id/points', async (req: AuthRequest, res) => {
       reason: parsed.data.reason,
       standing: target.points,
     });
+    await recordAdminAction(req.user!, 'points_awarded', target, {
+      amount: parsed.data.amount,
+      reason: parsed.data.reason,
+    });
     res.json({ user: adminUserShape(target) });
   } catch (err) {
     logger.error('admin.points_award_failed', { error: String(err) });
@@ -526,6 +750,7 @@ router.put('/users/:id/tags', async (req: AuthRequest, res) => {
       target: id,
       tags: tags.map((t) => t.label),
     });
+    await recordAdminAction(req.user!, 'tags_changed', target, { tags: tags.map((t) => t.label) });
     res.json({ user: adminUserShape(target) });
   } catch (err) {
     logger.error('admin.tags_change_failed', { error: String(err) });

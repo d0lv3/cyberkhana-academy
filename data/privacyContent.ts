@@ -4,7 +4,9 @@
  * Arabic below is a convenience translation).
  *
  * Every factual claim here is checkable against the code, and several were
- * written by reading it: there are no analytics and no advertising, only
+ * written by reading it: there are no third-party analytics and no
+ * advertising (the one usage record is our own count of active days,
+ * backend/src/utils/activity.ts, kept 400 days), only
  * Google OAuth is implemented, exercise code never leaves the browser, the
  * leaderboard and public-profile projections (routes/leaderboard.ts,
  * routes/users.ts) exclude email and country, and the bio reaches other
@@ -25,15 +27,15 @@ import type { BilingualDoc } from './legalTypes';
 export const PRIVACY: BilingualDoc = {
   en: {
     title: 'Privacy Policy',
-    updated: '5 November 2026',
-    version: '2026-11-05',
+    updated: '28 November 2026',
+    version: '2026-11-28',
     intro:
       'This policy explains what CyberKhana Academy collects, what we do with it, and what you can ask us to do about it.',
     callout: {
       heading: 'The short version',
       body: [
         'We collect what we need to run a learning platform and a leaderboard, and nothing else.',
-        'We run no analytics and no advertising. Not Google Analytics, not Facebook, not anything. We set one cookie and it exists to keep you signed in. We do not sell your data and we never will.',
+        'We run no third-party analytics and no advertising. Not Google Analytics, not Facebook, not anything. We set one cookie and it exists to keep you signed in. We do keep our own simple count of which days members use the Academy, so we can see how many people are active, and it stays with us. We do not sell your data and we never will.',
         'Some things do load from Google, and you should know which. Videos play through YouTube, and the Academy’s fonts come from Google Fonts. When you open a lesson that has a video, YouTube may set cookies of its own. The section "Who we share it with" below says exactly what each of them sees.',
         'The two things most people do not expect, so they are said plainly here: feedback you leave is not anonymous — creators see your name with it — and if you delete your account, lessons you wrote as a creator stay published. Both are explained below.',
       ],
@@ -85,8 +87,11 @@ export const PRIVACY: BilingualDoc = {
           'your final exam attempts: when you sat each one, the questions you were given, your answers and your score;',
           'the certificates you have been issued;',
           'when you last signed in;',
+          'when you were last active on the Academy, and which days you used it;',
           'whether your account is suspended;',
-          'whether you have asked for your account to be deleted, and when.',
+          'whether you have asked for your account to be deleted, and when;',
+          'changes administrators make with the admin tools, such as a role change, a ban, XP given or taken, tags, or a certificate withdrawn: what was changed, for whom, by which administrator, and when;',
+          'whether you closed the course suggestion on your dashboard, so it does not come back.',
         ],
         after: [
           'When you rate or comment on content, we store the rating, your comment, your name, which lesson it was about, and the language you wrote it in.',
@@ -112,6 +117,10 @@ export const PRIVACY: BilingualDoc = {
           'your XP and level: to show your level and build the leaderboards;',
           'your feedback and ratings: to help creators improve their content;',
           'creator content, uploads and permissions: to publish your content and control who can edit what;',
+          'when you were last active and which days you used the Academy: to show administrators how many members are active and coming back, and who was on recently;',
+          'the record of administrators’ changes: so administrators can see who changed what, and when;',
+          'the dashboard suggestion you closed: so it stays closed on every device;',
+          'totals worked out from the records above: to show administrators how the Academy is doing, such as how many members finished each path, how lessons are rated, or how many study at each university. Totals never say who;',
           'the auth cookie: to keep you signed in;',
           'server logs: to keep the service secure, find abuse, and fix faults.',
         ],
@@ -144,7 +153,7 @@ export const PRIVACY: BilingualDoc = {
         ],
         after: [
           'Visible to anyone with the link: a certificate is a public page. When you claim a certificate it gets a page of its own, and anyone you give the link to can open it, signed in to the Academy or not. That is what lets an employer check it. The page shows the name you had printed, your username, your university if you asked for it to be printed, the path and its steps, when you finished it, when the certificate was issued, and whether it has been withdrawn. It does not show your score, and nothing on it leads to the rest of your account. Nobody is given the link but you.',
-          'Never shown to other members: your email address, your country, your language setting, the Google account you sign in with, when you last signed in, whether your account is suspended, whether you have asked for it to be deleted, and your learning record beyond your XP, your level and the certificates you hold. Your exam attempts and scores can be seen by administrators. The creator of a path sees only totals for its exam, such as how many people passed, never who.',
+          'Never shown to other members: your email address, your country, your language setting, the Google account you sign in with, when you last signed in or were last active, which days you used the Academy, whether your account is suspended, whether you have asked for it to be deleted, and your learning record beyond your XP, your level and the certificates you hold. Your exam attempts and scores can be seen by administrators, and so can when you last signed in and when you were last active, and the changes administrators have made to your account. The creator of a path sees only totals for its exam, such as how many people passed, never who.',
           'Content you publish as a creator is visible to everyone, credited to your account: your display name, username and picture appear beside it and link to your profile.',
         ],
       },
@@ -182,7 +191,7 @@ export const PRIVACY: BilingualDoc = {
       {
         h: 'How long we keep it',
         body: [
-          'We keep your account data for as long as your account exists. If you ask for your account to be deleted, we keep it for 7 more days in case you change your mind, and then delete it, as described below. Server logs are kept only as long as they are useful for security and debugging. If you are a creator, we also keep earlier versions of what you write, so that work overwritten or deleted by mistake can be brought back: up to 20 for each item, each for up to 90 days. Nobody else can read them through the Academy, and they are deleted along with your account.',
+          'We keep your account data for as long as your account exists. If you ask for your account to be deleted, we keep it for 7 more days in case you change your mind, and then delete it, as described below. Server logs are kept only as long as they are useful for security and debugging. The record of which days you used the Academy is kept for about 13 months, and each day is deleted after that. So is the record of administrators’ changes. If you are a creator, we also keep earlier versions of what you write, so that work overwritten or deleted by mistake can be brought back: up to 20 for each item, each for up to 90 days. Nobody else can read them through the Academy, and they are deleted along with your account.',
         ],
       },
       {
@@ -193,7 +202,7 @@ export const PRIVACY: BilingualDoc = {
           'Signing in again during those 7 days cancels the request, and your account comes back exactly as you left it. If you do not sign in, it is deleted automatically and permanently when the 7 days are up. After that it cannot be recovered.',
           'Administrators can see that you have asked, and when the deletion is due, next to your account in the members list. If you cannot sign in, email support@cyberkhana.tech and we will delete your account for you within 30 days of a request we can verify came from you.',
           'An administrator can also delete an account straight away, as the Terms of Service allow. That takes effect at once, with no waiting period, and deletes and keeps exactly what is listed below.',
-          'What is deleted: your name, email address, profile picture, username, university, country, bio, social links, language preference, your public profile, and the link between your account and your Google identity; your learning progress, your XP and your place on the leaderboards; your final exam attempts and your certificates, whose public pages stop working; and anything you wrote as a creator but had not published, such as drafts and content waiting for review, and the earlier versions of your content, along with uploaded files that nothing else uses. Sharing between you and other creators ends. The leaderboards are worked out from the accounts that exist, so nobody else loses XP; the members below you each move up a place.',
+          'What is deleted: your name, email address, profile picture, username, university, country, bio, social links, language preference, your public profile, and the link between your account and your Google identity; your learning progress, the record of which days you used the Academy, your XP and your place on the leaderboards; your final exam attempts and your certificates, whose public pages stop working; and anything you wrote as a creator but had not published, such as drafts and content waiting for review, and the earlier versions of your content, along with uploaded files that nothing else uses. Sharing between you and other creators ends. The record of administrators’ changes keeps what was done, but your name and account are taken off it. The leaderboards are worked out from the accounts that exist, so nobody else loses XP; the members below you each move up a place.',
           'What is not deleted, and why:',
         ],
         list: [
@@ -259,15 +268,15 @@ export const PRIVACY: BilingualDoc = {
 
   ar: {
     title: 'سياسة الخصوصية',
-    updated: '٥ تشرين الثاني/نوفمبر ٢٠٢٦',
-    version: '2026-11-05',
+    updated: '٢٨ تشرين الثاني/نوفمبر ٢٠٢٦',
+    version: '2026-11-28',
     intro:
       'تشرح هذه السياسة ما تجمعه أكاديمية سايبر خانة، وما نفعله به، وما يمكنك أن تطلب منا فعله بشأنه.',
     callout: {
       heading: 'النسخة المختصرة',
       body: [
         'نجمع ما نحتاجه لتشغيل منصة تعليمية ولوحة صدارة، ولا شيء غير ذلك.',
-        'لا نشغّل أي تحليلات ولا إعلانات. لا Google Analytics ولا Facebook ولا غيرهما. نضع ملف تعريف ارتباط واحدًا فقط، وُجد ليُبقيك مسجَّل الدخول. ونحن لا نبيع بياناتك ولن نفعل.',
+        'لا نشغّل أي تحليلات من أطراف خارجية ولا إعلانات. لا Google Analytics ولا Facebook ولا غيرهما. نضع ملف تعريف ارتباط واحدًا فقط، وُجد ليُبقيك مسجَّل الدخول. لكننا نحتفظ بعدٍّ بسيط خاص بنا للأيام التي يستخدم فيها الأعضاء الأكاديمية، لنعرف عدد النشطين منهم، ويبقى هذا العدّ عندنا. ونحن لا نبيع بياناتك ولن نفعل.',
         'لكنّ بعض الأشياء تُحمَّل من Google، ومن حقك أن تعرف ما هي. فالفيديوهات تُعرض عبر YouTube، وخطوط الأكاديمية تأتي من Google Fonts. وعندما تفتح درسًا فيه فيديو، قد يضع YouTube ملفات تعريف ارتباط خاصة به. وقسم «مع مَن نشاركها» أدناه يبيّن بالضبط ما يراه كلٌّ منهما.',
         'أمران لا يتوقّعهما معظم الناس، ولذلك نقولهما هنا بوضوح: التقييمات التي تتركها ليست مجهولة المصدر — يرى مُنشِئو المحتوى اسمك معها — وإذا حذفت حسابك، تبقى الدروس التي كتبتها كمُنشِئ منشورة. وكلاهما مشروح أدناه.',
       ],
@@ -317,8 +326,11 @@ export const PRIVACY: BilingualDoc = {
           'محاولاتك في الاختبارات النهائية: متى أدّيت كل محاولة، والأسئلة التي عُرضت عليك، وإجاباتك ودرجتك؛',
           'الشهادات التي صدرت لك؛',
           'آخر مرة سجّلت فيها الدخول؛',
+          'آخر مرة كنت فيها نشطًا على الأكاديمية، والأيام التي استخدمتها فيها؛',
           'ما إذا كان حسابك معلَّقًا؛',
-          'ما إذا كنت قد طلبت حذف حسابك، ومتى.',
+          'ما إذا كنت قد طلبت حذف حسابك، ومتى؛',
+          'التغييرات التي يجريها المشرفون بأدوات الإدارة، كتغيير الدور أو الحظر أو منح نقاط الخبرة أو خصمها أو الوسوم أو سحب شهادة: ما الذي تغيّر، ولمن، وأي مشرف غيّره، ومتى؛',
+          'ما إذا كنت قد أغلقت المسار المقترح في لوحتك، حتى لا يعود للظهور.',
         ],
         after: [
           'وعندما تقيّم محتوى أو تعلّق عليه، نخزّن التقييم وتعليقك واسمك والدرس المعني واللغة التي كتبت بها.',
@@ -344,6 +356,10 @@ export const PRIVACY: BilingualDoc = {
           'نقاط خبرتك ومستواك: لإظهار مستواك وبناء لوحات الصدارة؛',
           'تقييماتك وتعليقاتك: لمساعدة المُنشِئين على تحسين محتواهم؛',
           'محتوى المُنشِئ والملفات المرفوعة والصلاحيات: لنشر محتواك وضبط مَن يمكنه التعديل؛',
+          'آخر نشاط لك والأيام التي استخدمت فيها الأكاديمية: لنُري المشرفين عدد الأعضاء النشطين ومن يعود منهم، ومن دخل مؤخرًا؛',
+          'سجلّ تغييرات المشرفين: ليعرف المشرفون من غيّر ماذا، ومتى؛',
+          'الاقتراح الذي أغلقته في لوحتك: ليبقى مغلقًا على كل أجهزتك؛',
+          'أعداد إجمالية تُحسب من السجلات السابقة: لنُري المشرفين حال الأكاديمية، كعدد من أنهوا كل مسار، وتقييم الدروس، وعدد من يدرسون في كل جامعة. ولا تذكر هذه الأعداد أحدًا باسمه؛',
           'ملف تعريف ارتباط المصادقة: لإبقائك مسجَّل الدخول؛',
           'سجلّات الخادم: للحفاظ على أمان الخدمة ورصد إساءة الاستخدام وإصلاح الأعطال.',
         ],
@@ -376,7 +392,7 @@ export const PRIVACY: BilingualDoc = {
         ],
         after: [
           'ويظهر لكل مَن يملك الرابط: الشهادة صفحة علنية. عندما تطلب شهادة تصير لها صفحة خاصة، ويستطيع كل من تعطيه رابطها أن يفتحها، سواء سجّل الدخول إلى الأكاديمية أم لا. وهذا ما يتيح لجهة العمل التحقق منها. تعرض الصفحة الاسم الذي طلبت طباعته، واسم المستخدم، وجامعتك إن طلبت طباعتها، والمسار وخطواته، ومتى أنهيته، ومتى صدرت الشهادة، وما إذا كانت قد سُحبت. ولا تعرض درجتك، ولا يقود شيء فيها إلى بقية حسابك. ولا يُعطى الرابط لأحد سواك.',
-          'ولا يظهر للأعضاء الآخرين أبدًا: بريدك الإلكتروني، وبلدك، وإعداد لغتك، وحساب Google الذي تسجّل الدخول به، ووقت آخر تسجيل دخول لك، وما إذا كان حسابك معلَّقًا، وما إذا كنت قد طلبت حذفه، وسجلّ تعلّمك فيما عدا نقاط خبرتك ومستواك والشهادات التي تحملها. أما محاولاتك في الاختبارات ودرجاتك فيستطيع المشرفون رؤيتها. ولا يرى كاتب المسار عن اختباره إلا الأعداد الإجمالية، كعدد الناجحين، لا أسماءهم.',
+          'ولا يظهر للأعضاء الآخرين أبدًا: بريدك الإلكتروني، وبلدك، وإعداد لغتك، وحساب Google الذي تسجّل الدخول به، ووقت آخر تسجيل دخول لك وآخر نشاط لك، والأيام التي استخدمت فيها الأكاديمية، وما إذا كان حسابك معلَّقًا، وما إذا كنت قد طلبت حذفه، وسجلّ تعلّمك فيما عدا نقاط خبرتك ومستواك والشهادات التي تحملها. أما محاولاتك في الاختبارات ودرجاتك فيستطيع المشرفون رؤيتها، وكذلك وقت آخر تسجيل دخول لك وآخر نشاط لك، والتغييرات التي أجراها المشرفون على حسابك. ولا يرى كاتب المسار عن اختباره إلا الأعداد الإجمالية، كعدد الناجحين، لا أسماءهم.',
           'والمحتوى الذي تنشره كمُنشِئ مرئي للجميع، ويُنسب إلى حسابك: يظهر بجانبه اسمك المعروض واسم المستخدم وصورتك، مع رابط إلى ملفك.',
         ],
       },
@@ -414,7 +430,7 @@ export const PRIVACY: BilingualDoc = {
       {
         h: 'مدة الاحتفاظ بها',
         body: [
-          'نحتفظ ببيانات حسابك ما دام حسابك قائمًا. وإذا طلبت حذف حسابك، نحتفظ به ٧ أيام أخرى تحسّبًا لتغيير رأيك، ثم نحذفه، على النحو المبيّن أدناه. أما سجلّات الخادم فنحتفظ بها فقط ما دامت مفيدة لأغراض الأمان وتصحيح الأعطال. وإذا كنت مُنشِئًا، فنحتفظ أيضًا بالنسخ السابقة مما تكتبه، حتى يمكن استعادة ما يُستبدل أو يُحذف بالخطأ: ما يصل إلى ٢٠ نسخة لكل عنصر، وكل نسخة لمدة تصل إلى ٩٠ يومًا. ولا يمكن لأحد غيرك قراءتها عبر الأكاديمية، وتُحذف مع حسابك.',
+          'نحتفظ ببيانات حسابك ما دام حسابك قائمًا. وإذا طلبت حذف حسابك، نحتفظ به ٧ أيام أخرى تحسّبًا لتغيير رأيك، ثم نحذفه، على النحو المبيّن أدناه. أما سجلّات الخادم فنحتفظ بها فقط ما دامت مفيدة لأغراض الأمان وتصحيح الأعطال. ونحتفظ بسجلّ الأيام التي استخدمت فيها الأكاديمية نحو ١٣ شهرًا، ثم يُحذف كل يوم منه بعد ذلك، وكذلك سجلّ تغييرات المشرفين. وإذا كنت مُنشِئًا، فنحتفظ أيضًا بالنسخ السابقة مما تكتبه، حتى يمكن استعادة ما يُستبدل أو يُحذف بالخطأ: ما يصل إلى ٢٠ نسخة لكل عنصر، وكل نسخة لمدة تصل إلى ٩٠ يومًا. ولا يمكن لأحد غيرك قراءتها عبر الأكاديمية، وتُحذف مع حسابك.',
         ],
       },
       {
@@ -425,7 +441,7 @@ export const PRIVACY: BilingualDoc = {
           'وتسجيل دخولك مجددًا خلال هذه الأيام السبعة يلغي الطلب، فيعود حسابك كما تركته تمامًا. وإن لم تسجّل الدخول، يُحذف حسابك تلقائيًا ونهائيًا عند انقضائها، ولا يمكن استرجاعه بعد ذلك.',
           'ويستطيع المشرفون أن يروا أنك طلبت الحذف، وموعد تنفيذه، بجانب حسابك في قائمة الأعضاء. وإذا لم تتمكن من تسجيل الدخول، فراسلنا على support@cyberkhana.tech وسنحذف حسابك خلال ٣٠ يومًا من طلبٍ نتحقق من صدوره عنك.',
           'ويجوز للمشرف أيضًا حذف حساب فورًا، على النحو الذي تسمح به شروط الخدمة. ويسري ذلك في الحال دون مدة انتظار، ويحذف ويُبقي بالضبط ما هو مبيّن أدناه.',
-          'ما يُحذف: اسمك وبريدك الإلكتروني وصورتك الشخصية واسم المستخدم وجامعتك وبلدك ونبذتك وروابطك ولغتك المفضّلة وملفك العام، والرابط بين حسابك وهويتك على Google؛ وتقدّمك في التعلّم ونقاط خبرتك وموقعك على لوحات الصدارة؛ ومحاولاتك في الاختبارات النهائية وشهاداتك التي تتوقف صفحاتها العامة عن العمل؛ وكل ما كتبته كمُنشِئ ولم تنشره، كالمسودّات والمحتوى الذي ينتظر المراجعة، والنسخ السابقة من محتواك، مع الملفات المرفوعة التي لا يستخدمها شيء آخر. وتنتهي المشاركة بينك وبين المُنشِئين الآخرين. ولوحات الصدارة تُحسب من الحسابات الموجودة، فلا يخسر أحد غيرك شيئًا من نقاط خبرته، ويتقدّم كل من كان بعدك مرتبة واحدة.',
+          'ما يُحذف: اسمك وبريدك الإلكتروني وصورتك الشخصية واسم المستخدم وجامعتك وبلدك ونبذتك وروابطك ولغتك المفضّلة وملفك العام، والرابط بين حسابك وهويتك على Google؛ وتقدّمك في التعلّم وسجلّ الأيام التي استخدمت فيها الأكاديمية ونقاط خبرتك وموقعك على لوحات الصدارة؛ ومحاولاتك في الاختبارات النهائية وشهاداتك التي تتوقف صفحاتها العامة عن العمل؛ وكل ما كتبته كمُنشِئ ولم تنشره، كالمسودّات والمحتوى الذي ينتظر المراجعة، والنسخ السابقة من محتواك، مع الملفات المرفوعة التي لا يستخدمها شيء آخر. وتنتهي المشاركة بينك وبين المُنشِئين الآخرين. ويبقى في سجلّ تغييرات المشرفين ما جرى، لكن يُزال منه اسمك وحسابك. ولوحات الصدارة تُحسب من الحسابات الموجودة، فلا يخسر أحد غيرك شيئًا من نقاط خبرته، ويتقدّم كل من كان بعدك مرتبة واحدة.',
           'وما لا يُحذف، ولماذا:',
         ],
         list: [

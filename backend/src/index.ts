@@ -15,6 +15,7 @@ import leaderboardRoutes from './routes/leaderboard';
 import userRoutes from './routes/users';
 import feedbackRoutes from './routes/feedback';
 import adminRoutes from './routes/admin';
+import spotlightRoutes from './routes/spotlight';
 import uploadRoutes, { UPLOADS_DIR, LAB_RESOURCES_DIR } from './routes/uploads';
 import examRoutes from './routes/exams';
 import certificateRoutes from './routes/certificates';
@@ -63,6 +64,7 @@ app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/spotlight', spotlightRoutes);
 app.use('/api/uploads', uploadRoutes);
 /* Outside /api/content on purpose: sitting an exam changes no content, so it
    must not drop the XP catalog or restate anyone (routes/content.ts). */

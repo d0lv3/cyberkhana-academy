@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import User, { IUser } from '../models/User';
 import type { IJWTPayload, UserRole } from '../types';
 import { hasAcceptedCurrentCreatorAgreement } from '../config/legal';
+import { recordSeen } from '../utils/activity';
 
 export interface AuthRequest extends Request {
   user?: IUser;
@@ -78,6 +79,11 @@ export const authenticate = async (
       return;
     }
     req.user = user;
+    /* Not awaited: the stamp is for the admin dashboard, and the member's
+       request should not wait on it. It catches its own errors, and the
+       catch here makes sure a rejection can never go unhandled, which
+       would stop the process. */
+    recordSeen(user).catch(() => undefined);
     next();
   } catch {
     res.status(500).json({ error: 'Authentication failed' });

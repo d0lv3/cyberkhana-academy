@@ -73,9 +73,18 @@ const PILLARS = [
 
 /* ── Nothing finished yet ── */
 
-export const StartHereCard: React.FC<{ tracks: TrackProgress[]; firstName: string }> = ({
+/** The course an admin chose as the place to start (the Spotlight's
+ *  start-here pick). Absent means Fundamentals, the default. */
+export interface StartHerePick {
+  route: string;
+  title: { en: string; ar: string };
+  description: { en: string; ar: string };
+}
+
+export const StartHereCard: React.FC<{ tracks: TrackProgress[]; firstName: string; pick?: StartHerePick | null }> = ({
   tracks,
   firstName,
+  pick,
 }) => {
   const { lang } = useLang();
   const navigate = useNavigate();
@@ -88,20 +97,41 @@ export const StartHereCard: React.FC<{ tracks: TrackProgress[]; firstName: strin
         <div className="min-w-0">
           <p className="text-eyebrow text-[#00a859]">{ar ? 'ابدأ من هنا' : 'Start here'}</p>
           <h1 className="mt-2 text-2xl font-black leading-tight text-[#f3f6ff] sm:text-3xl">
-            {ar ? `أهلا ${firstName}، ابدأ بالأساسيات` : `Welcome, ${firstName}. Begin with Fundamentals.`}
+            {pick ? (
+              <>
+                {ar ? `أهلا ${firstName}، ابدأ بـ ` : `Welcome, ${firstName}. Begin with `}
+                <bdi>{(ar ? pick.title.ar : pick.title.en) || pick.title.en || pick.title.ar}</bdi>
+                {ar ? '' : '.'}
+              </>
+            ) : ar ? (
+              `أهلا ${firstName}، ابدأ بالأساسيات`
+            ) : (
+              `Welcome, ${firstName}. Begin with Fundamentals.`
+            )}
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#9aa5bf]">
-            {ar
-              ? 'الأمن السيبراني يقوم على ثلاث ركائز: البرمجة والشبكات وأنظمة التشغيل. خذها بالترتيب، وستفهم كل وحدة ومسار بعدها. تبدأ من أول درس ولا تحتاج إلى أي إعداد.'
-              : 'Security stands on three pillars: programming, networking and operating systems. Take them in order and every module and path after them makes sense. You start at the first lesson, and there is nothing to install.'}
+            {pick ? (
+              <span dir="auto">
+                {(ar ? pick.description.ar : pick.description.en) ||
+                  pick.description.en ||
+                  pick.description.ar ||
+                  (ar
+                    ? 'اختارته الأكاديمية لتكون أفضل نقطة للبداية. تبدأ من أول درس ولا تحتاج إلى أي إعداد.'
+                    : 'Chosen by the Academy as the best place to begin. You start at the first lesson, and there is nothing to install.')}
+              </span>
+            ) : ar ? (
+              'الأمن السيبراني يقوم على ثلاث ركائز: البرمجة والشبكات وأنظمة التشغيل. خذها بالترتيب، وستفهم كل وحدة ومسار بعدها. تبدأ من أول درس ولا تحتاج إلى أي إعداد.'
+            ) : (
+              'Security stands on three pillars: programming, networking and operating systems. Take them in order and every module and path after them makes sense. You start at the first lesson, and there is nothing to install.'
+            )}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
-              onClick={() => navigate('/fundamentals')}
+              onClick={() => navigate(pick ? pick.route : '/fundamentals')}
               className="inline-flex w-full sm:w-auto justify-center items-center gap-2 rounded-xl bg-[#9fef00] px-5 py-3 text-sm font-black text-[#0d1117] transition-all hover:bg-[#8dd900] hover:shadow-[0_0_20px_rgba(159,239,0,0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9fef00]/60 touch:min-h-tap"
             >
-              {ar ? 'ابدأ الأساسيات' : 'Start Fundamentals'}
+              {pick ? (ar ? 'ابدأ الآن' : 'Start now') : ar ? 'ابدأ الأساسيات' : 'Start Fundamentals'}
               <ArrowRight size={16} className="rtl-flip" />
             </button>
             <button

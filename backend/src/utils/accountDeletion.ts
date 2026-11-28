@@ -9,6 +9,8 @@ import ContentItemVersion from '../models/ContentItemVersion';
 import ContentGrant from '../models/ContentGrant';
 import ExamAttempt from '../models/ExamAttempt';
 import Certificate from '../models/Certificate';
+import ActivityDay from '../models/ActivityDay';
+import { forgetInAdminLog } from './adminLog';
 import { UPLOADS_DIR } from '../routes/uploads';
 import type { ContentBucketKey } from '../types';
 import { isPlainObject, isPublishedItem, type AnyItem } from './contentStatus';
@@ -101,6 +103,13 @@ export async function purgeAccount(user: IUser, cause: DeletionCause, by?: strin
 
   // Learning record.
   const progress = await Progress.deleteMany({ userId });
+
+  // The days they used the Academy, which the admin dashboard counts.
+  await ActivityDay.deleteMany({ userId });
+
+  /* The admin log keeps what was done, but no longer to whom (or, for a
+     deleted admin, by whom). */
+  await forgetInAdminLog(userId);
 
   /* Exam sittings and certificates. A certificate is a public page with the
      member's name on it, so it goes with the account: its link stops

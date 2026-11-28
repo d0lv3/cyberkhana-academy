@@ -11,6 +11,7 @@ import {
   StudioIcon,
   ProfileIcon,
   MembersIcon,
+  InsightsIcon,
   type NavIconProps,
 } from './ui/NavIcons';
 import { useLang } from '../contexts/LangContext';
@@ -70,6 +71,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
 
   const accountItems: NavItem[] = [
     { to: '/profile', icon: ProfileIcon, label: t('sidebar.profile'), tour: 'nav-profile' },
+    ...(user?.role === 'admin' ? [{ to: '/admin/overview', icon: InsightsIcon, label: ar ? 'لوحة الإدارة' : 'Admin dashboard', tour: 'nav-admin-overview' }] : []),
     ...(user?.role === 'admin'
       ? [{ to: '/admin/members', icon: MembersIcon, label: ar ? 'الأعضاء' : 'Members', tour: 'nav-members' }]
       : []),

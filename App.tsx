@@ -83,6 +83,7 @@ const PathDetailPage = lazy(() => import('./pages/paths/PathDetailPage'));
 const PathExamPage = lazy(() => import('./pages/paths/PathExamPage'));
 const CertificatePage = lazy(() => import('./pages/public/CertificatePage'));
 const MembersPage = lazy(() => import('./pages/admin/MembersPage'));
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'));
 const PublicProfilePage = lazy(() => import('./pages/PublicProfilePage'));
 const CyberSecurity101Page = lazy(() => import('./pages/fundamentals/CyberSecurity101Page'));
 const TerminalPage = lazy(() => import('./pages/TerminalPage'));
@@ -379,6 +380,8 @@ function AppRoutes() {
 
           {/* Admin */}
           <Route element={<AdminGate />}>
+            <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
+            <Route path="/admin/overview" element={<AdminOverviewPage />} />
             <Route path="/admin/members" element={<MembersPage />} />
           </Route>
         </Route>

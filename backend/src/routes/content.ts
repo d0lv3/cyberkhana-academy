@@ -39,6 +39,13 @@ router.use((req, res, next) => {
   next();
 });
 
+/* The admin views below include drafts and the built-in answer keys: never
+   kept by a browser cache, a proxy or Cloudflare. */
+router.use('/admin', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
+
 const MAX_ITEMS_PER_BUCKET = 300;
 
 /* ── How big a save may be ──

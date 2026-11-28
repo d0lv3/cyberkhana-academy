@@ -15,7 +15,8 @@
     "verify:python": "node scripts/verify-python-module.mjs",
     "vendor:emception": "node scripts/copy-emception.mjs",
     "verify:cpp": "node scripts/verify-cpp-module.mjs",
-    "verify:cpp-stdlib": "node scripts/verify-cpp-stdlib.mjs"
+    "verify:cpp-stdlib": "node scripts/verify-cpp-stdlib.mjs",
+    "verify:admin-overview": "node scripts/verify-admin-overview.mjs"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

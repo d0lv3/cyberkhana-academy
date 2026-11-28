@@ -121,6 +121,16 @@ export const MoreIcon = glyph('MoreIcon', (tone) => (
   </>
 ));
 
+/** Admin dashboard: three columns rising, the tallest lit. */
+export const InsightsIcon = glyph('InsightsIcon', (tone) => (
+  <>
+    <rect {...(tone as React.SVGProps<SVGRectElement>)} x="15.25" y="4" width="4.5" height="16" rx="1.5" />
+    <rect x="4.25" y="13" width="4.5" height="7" rx="1.5" />
+    <rect x="9.75" y="8.5" width="4.5" height="11.5" rx="1.5" />
+    <rect x="15.25" y="4" width="4.5" height="16" rx="1.5" />
+  </>
+));
+
 /** Members: the person in front, and one more behind. */
 export const MembersIcon = glyph('MembersIcon', (tone) => (
   <>

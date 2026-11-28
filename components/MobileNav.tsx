@@ -11,6 +11,7 @@ import {
   StudioIcon,
   ProfileIcon,
   MembersIcon,
+  InsightsIcon,
   MoreIcon,
   type NavIconProps,
 } from './ui/NavIcons';
@@ -92,6 +93,7 @@ const MobileNav: React.FC = () => {
   const overflow: NavItem[] = [
     { to: '/leaderboard', icon: LeaderboardIcon, label: t('sidebar.leaderboard'), tour: 'nav-leaderboard' },
     { to: '/profile', icon: ProfileIcon, label: t('sidebar.profile'), tour: 'nav-profile' },
+    ...(user?.role === 'admin' ? [{ to: '/admin/overview', icon: InsightsIcon, label: ar ? 'لوحة الإدارة' : 'Admin dashboard', tour: 'nav-admin-overview' }] : []),
     ...(isCreator
       ? [
           {

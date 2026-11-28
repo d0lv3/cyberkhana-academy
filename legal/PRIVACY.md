@@ -1,8 +1,8 @@
 # CyberKhana Academy — Privacy Policy
 
 **Applies to:** academy.cyberkhana.tech (the "Academy")
-**Last updated:** 5 November 2026
-**Effective from:** 5 November 2026
+**Last updated:** 28 November 2026
+**Effective from:** 28 November 2026
 
 ---
 
@@ -11,9 +11,11 @@
 We collect what we need to run a learning platform and a leaderboard, and
 nothing else.
 
-**We run no analytics and no advertising.** Not Google Analytics, not Facebook,
-not anything. We set one cookie and it exists to keep you signed in. We do not
-sell your data and we never will.
+**We run no third-party analytics and no advertising.** Not Google Analytics,
+not Facebook, not anything. We set one cookie and it exists to keep you signed
+in. We do keep our own simple count of which days members use the Academy, so
+we can see how many people are active, and it stays with us. We do not sell
+your data and we never will.
 
 **Some things do load from Google**, and you should know which. Videos play
 through YouTube, and the Academy's fonts come from Google Fonts. When you open a
@@ -76,8 +78,14 @@ them at any time on your profile.
   given, your answers and your score;
 - the **certificates** you have been issued;
 - when you **last signed in**;
+- when you were **last active** on the Academy, and **which days you used it**;
 - whether your account is **suspended**;
-- whether you have **asked for your account to be deleted**, and when.
+- whether you have **asked for your account to be deleted**, and when;
+- **changes administrators make with the admin tools**, such as a role change,
+  a ban, XP given or taken, tags, or a certificate withdrawn: what was changed,
+  for whom, by which administrator, and when;
+- whether you closed the **course suggestion on your dashboard**, so it does not
+  come back.
 
 ### Feedback you leave
 
@@ -118,6 +126,10 @@ could not read it even if we wanted to.
 | XP, level and monthly XP | To show your level and build the leaderboards |
 | Feedback and ratings | To help creators improve their content |
 | Creator content, uploads, permissions | To publish your content and control who can edit what |
+| Last active time, days you used the Academy | To show administrators how many members are active and coming back, and who was on recently |
+| The record of administrators' changes | So administrators can see who changed what, and when |
+| The dashboard suggestion you closed | So it stays closed on every device |
+| Totals worked out from the records above | To show administrators how the Academy is doing, such as how many members finished each path, how lessons are rated, or how many study at each university. Totals never say who |
 | Auth cookie | To keep you signed in |
 | Server logs | To keep the service secure, find abuse, and fix faults |
 
@@ -182,10 +194,13 @@ Nobody is given the link but you.
 ### Never shown to other members
 
 Your **email address**, your **country**, your **language setting**, the
-**Google account** you sign in with, **when you last signed in**, **whether your
-account is suspended**, **whether you have asked for it to be deleted**, and
-your **learning record** beyond your XP, your level and the certificates you
-hold. Your **exam attempts and scores** can be seen by administrators. The
+**Google account** you sign in with, **when you last signed in or were last
+active**, **which days you used the Academy**, **whether your account is
+suspended**, **whether you have asked for it to be deleted**, and your
+**learning record** beyond your XP, your level and the certificates you hold.
+Your **exam attempts and scores** can be seen by administrators, and so can
+**when you last signed in and when you were last active**, and the **changes
+administrators have made to your account**. The
 creator of a path sees only totals for its exam, such as how many people
 passed, never who.
 
@@ -257,6 +272,8 @@ your account to be deleted, we keep it for 7 more days in case you change your
 mind, and then delete it, as section 9 explains.
 
 Server logs are kept only as long as they are useful for security and debugging.
+The record of which days you used the Academy is kept for about 13 months, and
+each day is deleted after that. So is the record of administrators' changes.
 
 If you are a creator, we also keep earlier versions of what you write, so that
 work overwritten or deleted by mistake can be brought back: up to 20 for each
@@ -289,12 +306,14 @@ and keeps exactly what is listed below.
 **What is deleted:** your name, email address, profile picture, username,
 university, country, bio, social links, language preference, your public
 profile, and the link between your account and your Google identity; your
-learning progress, your XP and your place on the leaderboards; your final exam
+learning progress, the record of which days you used the Academy, your XP and
+your place on the leaderboards; your final exam
 attempts and your certificates, whose public pages stop working; and anything
 you wrote as a creator but had not published, such as drafts and content
 waiting for review, and the earlier versions of your content, along with uploaded
 files that nothing else uses. Sharing
-between you and other creators ends. The leaderboards are worked out from the
+between you and other creators ends. The record of administrators' changes
+keeps what was done, but your name and account are taken off it. The leaderboards are worked out from the
 accounts that exist, so nobody else loses XP; the members below you each
 move up a place.
 

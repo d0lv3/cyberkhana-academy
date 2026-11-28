@@ -95,7 +95,16 @@ export interface IUser extends Document {
   /** Month bucket for `monthlyPoints`, as 'YYYY-MM' (UTC). Stale months count as 0. */
   monthlyPointsMonth: string;
   isBanned: boolean;
+  /** When this member last signed in with Google. A session lasts a week, so
+   *  this says nothing about whether they have been back since. */
   lastLoginAt: Date;
+  /** When the server last saw a signed-in request from them, kept to within a
+   *  few minutes (utils/activity.ts). Absent until their first visit after
+   *  activity tracking began. */
+  lastSeenAt?: Date;
+  /** The key of the Spotlight this member closed (shared/spotlight.ts). A new
+   *  spotlight has a new key, so it shows again. */
+  dismissedSpotlight?: string;
   /** When the member asked for this account to be deleted. Set and cleared
    *  together with `deletionScheduledFor`. */
   deletionRequestedAt?: Date;
@@ -191,6 +200,9 @@ const UserSchema = new Schema<IUser>(
     monthlyPointsMonth: { type: String, default: '' },
     isBanned: { type: Boolean, default: false },
     lastLoginAt: { type: Date, default: Date.now },
+    // No default: absent means "not seen since tracking began", not "now".
+    lastSeenAt: { type: Date },
+    dismissedSpotlight: { type: String, maxlength: 64 },
     // No defaults: absent means nobody has asked.
     deletionRequestedAt: { type: Date },
     deletionScheduledFor: { type: Date },
@@ -212,6 +224,9 @@ UserSchema.index({ 'oauthProviders.discord.id': 1 }, { sparse: true });
 UserSchema.index({ isBanned: 1, points: -1 });
 UserSchema.index({ isBanned: 1, monthlyPointsMonth: 1, monthlyPoints: -1 });
 UserSchema.index({ university: 1 });
+
+// The admin dashboard's "online now" count.
+UserSchema.index({ lastSeenAt: -1 }, { sparse: true });
 
 // The deletion sweep: accounts whose deadline has passed.
 UserSchema.index({ deletionScheduledFor: 1 }, { sparse: true });

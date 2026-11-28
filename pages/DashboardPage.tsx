@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Layers, Network, ChevronRight, Play } from 'lucide-react';
@@ -18,6 +18,11 @@ import JourneyMap from '../components/dashboard/JourneyMap';
 import NextStepCard from '../components/dashboard/NextStepCard';
 import StandingCard from '../components/dashboard/StandingCard';
 import StreakCard from '../components/dashboard/StreakCard';
+import SpotlightCard from '../components/dashboard/SpotlightCard';
+import { resolveSpotlightTarget } from '../components/dashboard/spotlightTarget';
+import { useSyncStatus } from '../hooks/useSyncStatus';
+import { api } from '../services/api';
+import type { MemberSpotlight } from '../backend/src/shared/spotlight';
 
 /* ─── The dashboard ───
  *
@@ -27,6 +32,9 @@ import StreakCard from '../components/dashboard/StreakCard';
  *   2  what to take up after that
  *   3  the skill matrix, which is the shape of the work rather than its score
  *   4  level, XP and rank, and the smaller things around them
+ *
+ * An admin's Spotlight (one course they want in front of everyone) sits
+ * between 1 and 2: under what the learner came for, above everything else.
  *
  * Somebody who has finished nothing sees the first of those replaced by how
  * the Academy is made of, so they are not shown a row of zeroes and asked to
@@ -51,6 +59,49 @@ const DashboardPage: React.FC = () => {
   /* Live: the days arrive from the server after a push, so a value read once
      at mount would sit stale until the next navigation. */
   const streak = useStreak();
+
+  /* The Spotlight, and where a newcomer should start. Fetched once a visit;
+     a failure only means no card. The course itself is read from this
+     browser's content, which can arrive after the page first draws, so
+     the lookup runs again when a pull finishes. */
+  const sync = useSyncStatus();
+  const [spot, setSpot] = useState<MemberSpotlight | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .get<MemberSpotlight>('/spotlight')
+      .then((s) => alive && setSpot(s))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const spotTarget = useMemo(
+    () => (spot?.spotlight ? resolveSpotlightTarget(spot.spotlight) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spot, journey.stopsDone, sync.loading, sync.revision]
+  );
+  const startPick = useMemo(
+    () => (spot && spot.startHere.kind !== 'fundamentals' ? resolveSpotlightTarget(spot.startHere) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spot, sync.loading, sync.revision]
+  );
+  /* Nothing to show once it is closed, or once this member has finished
+     the course it points at. */
+  const showSpot =
+    !!spot?.spotlight &&
+    !spot.dismissed &&
+    !!spotTarget &&
+    spotTarget.state !== 'finished' &&
+    // A newcomer already has this course as the big Start here card.
+    !(!journey.started && startPick && startPick.kind === spotTarget.kind && startPick.id === spotTarget.id);
+  const dismissSpot = useCallback(() => {
+    const key = spot?.spotlight?.key;
+    if (!key) return;
+    setSpot((s) => (s ? { ...s, dismissed: true } : s));
+    // Gone from the page at once; if the server misses it, it comes back next visit.
+    api.post('/spotlight/dismiss', { key }).catch(() => undefined);
+  }, [spot]);
 
   /* The featured card follows whatever is actually published: the first
      networking lesson that ships a simulation, or nothing at all. */
@@ -103,7 +154,15 @@ const DashboardPage: React.FC = () => {
           />
         </>
       ) : (
-        <StartHereCard tracks={journey.tracks} firstName={firstName} />
+        <StartHereCard
+          tracks={journey.tracks}
+          firstName={firstName}
+          pick={startPick && !startPick.locked && startPick.state !== 'finished' ? startPick : null}
+        />
+      )}
+
+      {showSpot && spot?.spotlight && spotTarget && (
+        <SpotlightCard spotlight={spot.spotlight} target={spotTarget} lang={lang} onDismiss={dismissSpot} />
       )}
 
       {!journey.started && <JourneyMap />}

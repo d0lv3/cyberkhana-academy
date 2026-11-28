@@ -10,6 +10,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { isPlainObject } from '../utils/contentStatus';
 import { oneAtATime } from '../utils/serial';
 import { logger } from '../utils/logger';
+import { recordAdminAction } from '../utils/adminLog';
 import { EXAM_DEFAULTS, cleanCertificateName, shownPercent } from '../shared/exam';
 import { findPublishedPath } from './exams';
 
@@ -226,6 +227,13 @@ router.post('/claim', authenticate, claimLimiter, async (req: AuthRequest, res) 
 
 /* ── Admin ── */
 
+/* Admin replies name members and carry their scores: never kept by a
+   browser cache, a proxy or Cloudflare. */
+router.use('/admin', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
+
 /* ── GET /api/certificates/admin ── every certificate of one path, by name. */
 router.get('/admin', authenticate, requireRole('admin'), async (req: AuthRequest, res) => {
   const pathId = typeof req.query.pathId === 'string' ? req.query.pathId.slice(0, 160) : '';
@@ -279,6 +287,12 @@ router.post('/admin/:code/revoke', authenticate, requireRole('admin'), async (re
       return;
     }
     logger.warn('certificate.revoked', { by: String(req.user!._id), code, userId: String(certificate.userId) });
+    await recordAdminAction(
+      req.user!,
+      'certificate_revoked',
+      { _id: certificate.userId, displayName: certificate.name },
+      { code, path: certificate.pathTitle, reason: parsed.data.reason }
+    );
     res.json({ ok: true });
   } catch (err) {
     logger.error('certificate.revoke_failed', { error: String(err) });
@@ -304,6 +318,12 @@ router.post('/admin/:code/restore', authenticate, requireRole('admin'), async (r
       return;
     }
     logger.warn('certificate.restored', { by: String(req.user!._id), code });
+    await recordAdminAction(
+      req.user!,
+      'certificate_restored',
+      { _id: certificate.userId, displayName: certificate.name },
+      { code, path: certificate.pathTitle }
+    );
     res.json({ ok: true });
   } catch (err) {
     logger.error('certificate.restore_failed', { error: String(err) });
@@ -328,6 +348,12 @@ router.post('/admin/:code/reissue', authenticate, requireRole('admin'), async (r
     }
     await User.updateOne({ _id: certificate.userId }, { $set: { certificateName: name } });
     logger.warn('certificate.reissued', { by: String(req.user!._id), code });
+    await recordAdminAction(
+      req.user!,
+      'certificate_reissued',
+      { _id: certificate.userId, displayName: name },
+      { code, path: certificate.pathTitle, name }
+    );
     res.json({ certificate: publicCertificate(certificate as unknown as ICertificate) });
   } catch (err) {
     logger.error('certificate.reissue_failed', { error: String(err) });

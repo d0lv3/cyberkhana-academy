@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Users, Search, RefreshCw, Ban, RotateCcw, KeyRound, Check, Trophy, Trash2, Clock, Award } from 'lucide-react';
@@ -65,6 +66,18 @@ const MembersPage: React.FC = () => {
   const ar = lang === 'ar';
 
   const [users, setUsers] = useState<AdminUser[]>([]);
+  /* Every account is listed by join date, newest first. This filter narrows
+     it to the accounts waiting out their days before deletion. It lives in
+     the address, so the dashboard's "waiting to be deleted" line can link
+     straight to it. */
+  const [params, setParams] = useSearchParams();
+  const onlyLeaving = params.get('filter') === 'leaving';
+  /** How many of the search's matches are waiting to be deleted. */
+  const [leavingCount, setLeavingCount] = useState(0);
+  /** Whether the list on screen is the filtered one. It trails the button by
+   *  one request, so the count beside the list never describes a list that
+   *  has not arrived yet. */
+  const [listIsLeaving, setListIsLeaving] = useState(onlyLeaving);
   /** Every member the search matches, or every member there is when it is
    *  empty. `users` holds a page of them at a time. */
   const [total, setTotal] = useState(0);
@@ -92,9 +105,10 @@ const MembersPage: React.FC = () => {
      hand: someone who joined long ago has to be as findable as someone who
      joined today. */
   const fetchPage = (skip: number) =>
-    api.get<{ users: AdminUser[]; total: number }>(
+    api.get<{ users: AdminUser[]; total: number; leaving?: number }>(
       `/admin/users?${new URLSearchParams({
         q: search,
+        ...(onlyLeaving ? { filter: 'leaving' } : {}),
         skip: String(skip),
         limit: String(PAGE_SIZE),
       })}`
@@ -102,12 +116,15 @@ const MembersPage: React.FC = () => {
 
   const load = async () => {
     const mine = ++ticket.current;
+    const filtered = onlyLeaving;
     setLoading(true);
     try {
       const page = await fetchPage(0);
       if (mine !== ticket.current) return;
       setUsers(page.users);
       setTotal(page.total);
+      setLeavingCount(page.leaving ?? 0);
+      setListIsLeaving(filtered);
     } catch {
       if (mine === ticket.current) toast('error', ar ? 'تعذر تحميل الأعضاء.' : 'Could not load members.');
     } finally {
@@ -145,7 +162,18 @@ const MembersPage: React.FC = () => {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, onlyLeaving]);
+
+  const toggleLeaving = () =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (onlyLeaving) next.delete('filter');
+        else next.set('filter', 'leaving');
+        return next;
+      },
+      { replace: true }
+    );
 
   const changeRole = (target: AdminUser, role: Role) => {
     if (role === target.role) return;
@@ -390,11 +418,30 @@ const MembersPage: React.FC = () => {
         >
           <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
         </button>
+        <button
+          type="button"
+          onClick={toggleLeaving}
+          aria-pressed={onlyLeaving}
+          className={`inline-flex min-h-11 flex-shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+            onlyLeaving
+              ? 'border-red-500/40 bg-red-500/10 text-red-300'
+              : 'border-[#263248] bg-[#121a2a] text-[#8390ac] hover:border-red-500/30 hover:text-red-300'
+          }`}
+        >
+          <Clock size={13} aria-hidden />
+          {ar ? 'تنتظر الحذف' : 'Waiting to be deleted'}
+          <span dir="ltr" className="rounded bg-[#0a0f18]/60 px-1.5 py-0.5 tabular-nums">
+            {leavingCount}
+          </span>
+        </button>
         {/* The count of everyone there is, or everyone the search found, not of
             the rows on screen: those are counted under the list. */}
         {!loading && (
           <span className="text-xs text-[#8592ad] flex-shrink-0">
-            <span dir="ltr">{total}</span> {ar ? 'عضو' : total === 1 ? 'member' : 'members'}
+            <span dir="ltr">{total}</span>{' '}
+            {listIsLeaving
+              ? ar ? 'تنتظر الحذف' : 'waiting to be deleted'
+              : ar ? 'عضو' : total === 1 ? 'member' : 'members'}
           </span>
         )}
       </div>
@@ -407,7 +454,9 @@ const MembersPage: React.FC = () => {
       ) : users.length === 0 ? (
         <EnhancedCard padding="xl" className="text-center">
           <p className="text-sm text-[#8592ad]">
-            {ar ? 'لا يوجد أعضاء مطابقون.' : 'No members match.'}
+            {listIsLeaving
+              ? ar ? 'لا حسابات تنتظر الحذف.' : 'No accounts are waiting to be deleted.'
+              : ar ? 'لا يوجد أعضاء مطابقون.' : 'No members match.'}
           </p>
         </EnhancedCard>
       ) : (
