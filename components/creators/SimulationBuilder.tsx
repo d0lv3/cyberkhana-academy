@@ -15,9 +15,15 @@ import {
   Languages,
   SlidersHorizontal,
   X,
+  FileUp,
+  FileDown,
+  Undo2,
 } from 'lucide-react';
 import { toLocalizedText, tFor, type LocalizedText } from '../network-sim/types';
 import { findPath } from '../network-sim/timeline';
+import { writeSimulationFile } from '../network-sim/simulationFile';
+import { confirmDialog } from '../ui/ConfirmHost';
+import SimulationImport, { downloadText } from './SimulationImport';
 import type {
   NetworkSimulation,
   NetworkNode,
@@ -168,6 +174,32 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
   const { nodes, edges, steps } = value;
   /** Which packets have their extra fields showing, as "step-packet". */
   const [openPackets, setOpenPackets] = useState<Record<string, boolean>>({});
+
+  /* ── Import: replaces everything, so what was there is kept until undone ── */
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<{ before: NetworkSimulation; after: NetworkSimulation } | null>(null);
+  const takeImport = (next: NetworkSimulation) => {
+    setImported({ before: value, after: next });
+    setOpenPackets({});
+    setImporting(false);
+    onChange(next);
+  };
+  const undoImport = async () => {
+    if (!imported) return;
+    if (
+      value !== imported.after &&
+      !(await confirmDialog({
+        title: 'Undo the import?',
+        message: 'You have changed the simulation since importing it. Undoing puts back what was here before, without those changes.',
+        confirmLabel: 'Undo import',
+        tone: 'danger',
+      }))
+    )
+      return;
+    setOpenPackets({});
+    onChange(imported.before);
+    setImported(null);
+  };
 
   /* -- Bilingual fields --
    * One switch retargets every text box in the builder rather than each field
@@ -471,6 +503,54 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
         </span>
       </div>
 
+      {/* ── In and out as a file, mostly for working with an AI agent ── */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263248] bg-[#0b1019] px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => setImporting(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#00a859]/40 bg-[#00a859]/10 px-3 py-1.5 text-xs font-bold text-[#34d399] transition-colors hover:border-[#00a859] hover:text-[#6ee7b7]"
+        >
+          <FileUp size={13} aria-hidden /> Import
+        </button>
+        <button
+          type="button"
+          disabled={nodes.length === 0}
+          onClick={() => downloadText('network-simulation.json', writeSimulationFile(value))}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-3 py-1.5 text-xs font-semibold text-[#9aa5bf] transition-colors hover:border-[#4d5a73] hover:text-[#f3f6ff] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <FileDown size={13} aria-hidden /> Export
+        </button>
+        <span className="min-w-0 flex-1 text-[11px] text-[#8592ad]">
+          Have an AI agent write the simulation, then bring its file in here.
+        </span>
+      </div>
+
+      {imported && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#00a859]/35 bg-[#0f1f15] px-3 py-2.5 text-xs text-[#aab4c8]">
+          <span className="min-w-0 flex-1">
+            Imported. Play it in the preview, then save to keep it.
+          </span>
+          <button
+            type="button"
+            onClick={() => void undoImport()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-2.5 py-1.5 font-semibold transition-colors hover:border-[#4d5a73] hover:text-[#f3f6ff]"
+          >
+            <Undo2 size={12} aria-hidden /> Undo import
+          </button>
+          <button
+            type="button"
+            onClick={() => setImported(null)}
+            aria-label="Dismiss"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[#8592ad] transition-colors hover:text-[#f3f6ff]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {importing && (
+        <SimulationImport current={value} onClose={() => setImporting(false)} onImport={takeImport} />
+      )}
+
       {/* Empty-state helper */}
       {nodes.length === 0 && (
         <button
@@ -608,6 +688,9 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                   onChange={(e) => updateZone(zone.id, { color: e.target.value })}
                   className={inputCls}
                 >
+                  {zone.color && !ZONE_COLORS.some((c) => c.value === zone.color) && (
+                    <option value={zone.color}>Custom</option>
+                  )}
                   {ZONE_COLORS.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
@@ -940,6 +1023,9 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                           onChange={(e) => updatePacket(idx, pIdx, { color: e.target.value })}
                           className={inputCls}
                         >
+                          {pkt.color && !PACKET_COLORS.some((c) => c.value === pkt.color) && (
+                            <option value={pkt.color}>Custom</option>
+                          )}
                           {PACKET_COLORS.map((c) => (
                             <option key={c.value} value={c.value}>
                               {c.label}

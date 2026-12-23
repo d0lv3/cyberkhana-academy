@@ -173,6 +173,31 @@ broadcast looks like one. To decide it yourself, open the packet's options.
 If a step highlights no devices, the devices light up as packets reach them.
 Autoplay stays on a step long enough to watch it and to read its description.
 
+### Importing a simulation (and having an AI agent write it)
+
+**Import** at the top of the builder takes a simulation as a JSON file. It works in
+networking lessons and in labs. The quickest way to get one is to ask an AI agent:
+
+1. Press **Import**, write what the simulation should show, and press **Copy
+   instructions**. They describe the whole format, with an example.
+2. Paste them into any AI agent. It answers with a file, or with text you can copy.
+3. Choose the file, drop it, or paste the answer, even with a sentence around it.
+   If something is wrong, every problem is listed with its place in the file.
+   **Copy for your AI agent** gives you that list to paste back.
+4. Import, play every step in the preview, and save. **Undo import** puts back
+   what was there before.
+
+To change a simulation you already have, tick **Start from the simulation I have
+now** before copying the instructions. **Export** downloads it as the same kind of
+file.
+
+| Good to know | |
+|---|---|
+| Positions | Leave them out. The Studio places the devices and draws the zones around them, and you can still drag anything afterwards. A file that has an `x` and a `y` for every device keeps them |
+| Size | 3 to 8 devices read best. The Studio can place up to 21, but names start to overlap above 12 |
+| Languages | Any text can be plain, or `{ "en": "...", "ar": "..." }`. The import tells you how many texts have no Arabic |
+| Checking | The import checks that the file is complete and consistent. It cannot check that the lesson is true, so read ports, message order and the Arabic yourself before publishing |
+
 ### Publish checklist
 
 - [ ] English title
