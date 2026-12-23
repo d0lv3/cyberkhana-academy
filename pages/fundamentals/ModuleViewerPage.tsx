@@ -23,6 +23,7 @@ import {
 import { getViewableModuleBySlug } from '../../data/modulesData';
 import { moduleLearnPath } from '../../data/fundamentalsData';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
+import LessonVideo from '../../components/ui/LessonVideo';
 import quizBank, {
   isTextQuestion,
   type StudentQuizQuestion,
@@ -622,17 +623,10 @@ const ModuleViewerPage: React.FC = () => {
 
               {/* Video */}
               {activeLecture.videoId && (
-                <div className="rounded-xl overflow-hidden border border-[#263248] bg-[#0e1522]">
-                  <div className="aspect-video w-full">
-                    <iframe
-                      className="w-full h-full"
-                      src={`https://www.youtube.com/embed/${activeLecture.videoId}`}
-                      title={(ar && activeLecture.titleAr?.trim()) || arabicLecture?.title || activeLecture.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-                </div>
+                <LessonVideo
+                  videoId={activeLecture.videoId}
+                  title={(ar && activeLecture.titleAr?.trim()) || arabicLecture?.title || activeLecture.title}
+                />
               )}
 
               {/* Section markdown (creator modules).

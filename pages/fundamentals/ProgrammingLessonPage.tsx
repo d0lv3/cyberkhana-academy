@@ -24,6 +24,7 @@ import { CodingEnvironment } from '../../components/code-editor';
 import { runnerFor } from '../../components/code-editor/runners';
 import Button from '../../components/ui/EnhancedButton';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
+import LessonVideo from '../../components/ui/LessonVideo';
 import ResizeHandle from '../../components/ui/ResizeHandle';
 import { youtubeEmbedUrl } from '../../services/youtube';
 import { useLang } from '../../contexts/LangContext';
@@ -433,6 +434,13 @@ const ProgrammingLessonPage: React.FC = () => {
                         : `Step ${here.stepNumber} of ${concepts.length}`}
                     </span>
                   </p>
+                )}
+                {concept.videoId && (
+                  <LessonVideo
+                    videoId={concept.videoId}
+                    title={concept.title[lang] || concept.title.en}
+                    className="mb-6"
+                  />
                 )}
                 <LessonMarkdown content={mdFor(concept.markdownContent, lang)} />
               </article>

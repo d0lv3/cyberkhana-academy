@@ -188,7 +188,9 @@ A module is a folder of concepts (e.g. *"Control Flow"*).
 | Slug | auto | URL: `/fundamentals/programming/python/<module>/<slug>` |
 | Order | ✅ | Position inside the module |
 | Type | ✅ | `lesson` (reading + sandbox) or `challenge` (graded by tests) |
-| Markdown Content | ✅ to publish | Templates available: **Lesson template** / **Challenge template** insert a ready structure |
+| YouTube video | optional | Its link or its ID, e.g. `dQw4w9WgXcQ`, the same field as on a module section. A pasted link is cut down to the ID. Works on lessons and challenges, plays above the text, and shows in both previews. One video serves both languages |
+| Video length in minutes | recommended with a video | Students earn XP for watching. Without a length, the video counts as 4 minutes |
+| Markdown Content | ✅ to publish (unless a video-only lesson) | Templates available: **Lesson template** / **Challenge template** insert a ready structure |
 | Starter Code | ✅ to publish | What appears in the student's editor |
 | Test Cases | ✅ for challenges | Each case = **stdin** (what the program receives) + **expected output** (exact match). Multiline supported |
 | Hints | recommended | Revealed one at a time by the student |
@@ -204,7 +206,7 @@ challenges complete when the student's code **passes all test cases**.
 ### Publish checklist (hard blocks shown by the editor)
 
 - [ ] English title
-- [ ] Markdown content
+- [ ] Markdown content, or a video. A challenge needs its instructions in writing either way
 - [ ] Starter code
 - [ ] Challenges: at least one test case
 - [ ] Recommended: Verify passes (solution beats your tests), hints written
@@ -244,7 +246,7 @@ The difference is only *where they surface* (see §9).
 |---|---|---|
 | Title | ✅ | Shows in the course sidebar |
 | Subtitle | optional | Secondary line in the viewer |
-| YouTube Video ID | optional | e.g. `dQw4w9WgXcQ` — embeds above the markdown |
+| YouTube video | optional | Its link or its ID, e.g. `dQw4w9WgXcQ`. A pasted link is cut down to the ID. Embeds above the markdown |
 | Markdown Content | ✅ (unless video-only) | The section body |
 | Section Quiz | optional | MCQs gated at the end of the section; counted in the module's quiz total |
 

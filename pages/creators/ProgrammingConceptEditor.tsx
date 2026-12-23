@@ -18,6 +18,8 @@ import CreatorLayout from '../../components/creators/CreatorLayout';
 import BilingualInput from '../../components/creators/BilingualInput';
 import BilingualMarkdown from '../../components/creators/BilingualMarkdown';
 import MarkdownPreview from '../../components/creators/MarkdownPreview';
+import VideoFields, { type LessonVideoValue } from '../../components/creators/module-editor/VideoFields';
+import LessonVideo from '../../components/ui/LessonVideo';
 import DynamicList from '../../components/creators/DynamicList';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import CodeEditor from '../../components/code-editor/CodeEditor';
@@ -45,6 +47,7 @@ import { builtinToEditableConcept } from '../../data/builtinCourse';
 import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
 import type { TestCase } from '../../data/programming/types';
 import { stashGet, stashSet } from '../../services/studioStash';
+import { toYouTubeId } from '../../services/youtube';
 
 function generateId(): string {
   return `prog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -169,6 +172,7 @@ const ProgrammingConceptEditor: React.FC = () => {
   const [markdownContent, setMarkdownContent] = useState<{ en: string; ar: string }>({ en: '', ar: '' });
   /** Which language tab the body editor and its preview are showing. */
   const [mdLang, setMdLang] = useState<'en' | 'ar'>('en');
+  const [video, setVideo] = useState<LessonVideoValue>({ videoId: '' });
   const [starterCode, setStarterCode] = useState('# Write your code here\n');
   const [solution, setSolution] = useState('');
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -188,6 +192,7 @@ const ProgrammingConceptEditor: React.FC = () => {
   const [previewNonce, setPreviewNonce] = useState(0);
 
   const editorLang = langToEditor(langSlug);
+  const videoId = toYouTubeId(video.videoId ?? '');
 
   // Load existing concept for editing
   useEffect(() => {
@@ -234,6 +239,7 @@ const ProgrammingConceptEditor: React.FC = () => {
     setOrder(concept.order);
     setType(concept.type);
     setMarkdownContent(toLocalizedMarkdown(concept.markdownContent));
+    setVideo({ videoId: concept.videoId || '', videoMinutes: concept.videoMinutes });
     setStarterCode(concept.starterCode);
     setSolution(concept.solution || '');
     setTestCases(concept.testCases || []);
@@ -346,8 +352,17 @@ const ProgrammingConceptEditor: React.FC = () => {
     }
 
     if (status === 'published') {
-      if (!markdownContent.en.trim()) {
-        if (!silent) toast('error', 'Add English lesson content (markdown) before publishing.');
+      // A lesson can be its video alone, as in a module. A challenge is marked
+      // on exact output, so its instructions have to be written down.
+      if (!markdownContent.en.trim() && !(type === 'lesson' && videoId)) {
+        if (!silent) {
+          toast(
+            'error',
+            type === 'lesson'
+              ? 'Add English lesson content (markdown) or a video before publishing.'
+              : 'Add English lesson content (markdown) before publishing.'
+          );
+        }
         return;
       }
       if (!starterCode.trim()) {
@@ -382,6 +397,8 @@ const ProgrammingConceptEditor: React.FC = () => {
       order,
       type,
       markdownContent,
+      // Only with a video; XP times the video from its length (shared/xp.ts).
+      ...(videoId ? { videoId, ...(video.videoMinutes ? { videoMinutes: video.videoMinutes } : {}) } : {}),
       starterCode,
       ...(type === 'challenge' ? { testCases, hints, solution: solution || undefined } : {}),
       ...(createdAt
@@ -440,7 +457,7 @@ const ProgrammingConceptEditor: React.FC = () => {
       backTo="/creators/programming"
       backLabel="Programming"
       onSave={handleSave}
-      autoSaveSnapshot={JSON.stringify([titleEn, titleAr, slug, order, type, markdownContent, starterCode, solution, testCases, hints, status])}
+      autoSaveSnapshot={JSON.stringify([titleEn, titleAr, slug, order, type, markdownContent, video, starterCode, solution, testCases, hints, status])}
       isSaving={isSaving}
       status={status}
       onStatusChange={setStatus}
@@ -509,9 +526,12 @@ const ProgrammingConceptEditor: React.FC = () => {
               <span className="text-xs font-bold text-[#f3f6ff] truncate">{titleEn || 'Untitled concept'}</span>
             </div>
             <div className="h-[600px] overflow-y-auto custom-scrollbar p-6 md:p-8">
+              {videoId && (
+                <LessonVideo videoId={videoId} title={titleEn || titleAr || 'Lesson video'} className="mb-6" />
+              )}
               {mdFor(markdownContent, mdLang).trim() ? (
                 <MarkdownPreview content={mdFor(markdownContent, mdLang)} />
-              ) : (
+              ) : videoId ? null : (
                 <p className="text-sm text-[#8592ad] italic">No markdown content yet, switch to the Editor tab to add some.</p>
               )}
             </div>
@@ -630,6 +650,8 @@ const ProgrammingConceptEditor: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                <VideoFields value={video} onChange={(patch) => setVideo((prev) => ({ ...prev, ...patch }))} />
               </div>
             </EnhancedCard>
 
@@ -809,6 +831,9 @@ const ProgrammingConceptEditor: React.FC = () => {
                 </span>
               </div>
               <div className="max-h-[calc(100vh-220px)] overflow-y-auto custom-scrollbar p-6">
+                {videoId && (
+                  <LessonVideo videoId={videoId} title={titleEn || titleAr || 'Lesson video'} className="mb-6" />
+                )}
                 <MarkdownPreview content={mdFor(markdownContent, mdLang)} />
               </div>
             </EnhancedCard>

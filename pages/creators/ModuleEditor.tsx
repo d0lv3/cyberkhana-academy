@@ -53,6 +53,7 @@ import {
 import { MODULE_DOMAINS, MODULE_DOMAIN_META, type ModuleDomain } from '../../data/fundamentalsData';
 import type { Difficulty } from '../../types';
 import { stashGet, stashSet } from '../../services/studioStash';
+import { toYouTubeId } from '../../services/youtube';
 
 interface ModuleEditorProps {
   /** 'os' → OS Fundamentals module · 'standalone' → Modules-hub module */
@@ -388,7 +389,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({ kind }) => {
             titleAr: lessonName.textAr,
             subtitle: subtitle.text,
             subtitleAr: subtitle.textAr,
-            videoId: s.videoId || '',
+            videoId: toYouTubeId(s.videoId || ''),
             // Only with a video; XP times the video from it (shared/xp.ts).
             videoMinutes: s.videoId && s.videoMinutes ? s.videoMinutes : undefined,
             duration: estimateDuration({ ...s, markdownContent: body }),

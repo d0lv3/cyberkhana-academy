@@ -15,7 +15,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import EnhancedCard from '../../ui/EnhancedCard';
+import LessonVideo from '../../ui/LessonVideo';
 import LocalizedMarkdownField from './LocalizedMarkdownField';
+import VideoFields from './VideoFields';
 import MarkdownPreview from '../MarkdownPreview';
 import QuizEditor from '../QuizEditor';
 import {
@@ -25,7 +27,7 @@ import {
 } from '../../../services/creatorTypes';
 import { exactText, isFallback, otherLang, pairOf, pickText, type Lang } from '../../../services/contentLang';
 import { lessonState, quizLacks } from '../../../services/moduleLocalize';
-import { fieldCls, isBilingual, labelCls, LangTag, LocalizedInput, MissingMark, nativeName, useTr, type EditingLanguage } from './fields';
+import { isBilingual, LangTag, LocalizedInput, MissingMark, nativeName, useTr, type EditingLanguage } from './fields';
 
 export interface LessonSelection {
   ci: number;
@@ -338,48 +340,7 @@ const LessonEditor: React.FC<{
             editing={editing}
           />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className={`${labelCls} mb-1.5`}>{tr('YouTube video ID (optional)', 'معرّف فيديو يوتيوب (اختياري)')}</label>
-              <input
-                value={section.videoId || ''}
-                onChange={(e) => onChange({ videoId: e.target.value })}
-                placeholder="dQw4w9WgXcQ"
-                className={`${fieldCls} font-mono`}
-                dir="ltr"
-              />
-            </div>
-            {section.videoId && (
-              <div>
-                <label className={`${labelCls} mb-1.5`}>{tr('Video length in minutes', 'مدة الفيديو بالدقائق')}</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  step={1}
-                  value={section.videoMinutes ?? ''}
-                  onChange={(e) =>
-                    onChange({
-                      videoMinutes: e.target.value
-                        ? Math.min(180, Math.max(0, Math.round(Number(e.target.value)) || 0)) || undefined
-                        : undefined,
-                    })
-                  }
-                  placeholder="12"
-                  className={fieldCls}
-                  dir="ltr"
-                />
-              </div>
-            )}
-          </div>
-          {section.videoId && (
-            <p className="-mt-2 text-[11px] text-[#8592ad]">
-              {tr(
-                'Students earn XP for the time they spend watching. Without a length, the video counts as 4 minutes.',
-                'يكسب الطلاب نقاط الخبرة عن وقت المشاهدة. إن لم تُحدَّد المدة يُحتسب الفيديو 4 دقائق.'
-              )}
-            </p>
-          )}
+          <VideoFields value={section} onChange={onChange} />
 
           <LocalizedMarkdownField
             label={tr('Lesson text', 'نص الدرس')}
@@ -455,15 +416,12 @@ const LessonEditor: React.FC<{
           )
         )}
         {section.videoId && (
-          <div className="aspect-video border-b border-[#263248]">
-            <iframe
-              className="h-full w-full"
-              src={`https://www.youtube.com/embed/${section.videoId}`}
-              title={tr('Lesson video', 'فيديو الدرس')}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
+          <LessonVideo
+            framed={false}
+            className="border-b border-[#263248]"
+            videoId={section.videoId}
+            title={tr('Lesson video', 'فيديو الدرس')}
+          />
         )}
         <div className="max-h-[460px] overflow-y-auto p-6 custom-scrollbar" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
           <h4 className="mb-1 text-lg font-bold text-[#f3f6ff]">

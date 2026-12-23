@@ -141,6 +141,11 @@ function quizCounts(questions: unknown): { mcq: number; typed: number } {
   return { mcq, typed };
 }
 
+/** The video on something written in the studio, a module section or a
+ *  programming concept, timed from the length its author entered. */
+const authoredVideoMinutes = (item: Rec): number =>
+  text(item.videoId) ? positive(item.videoMinutes) || EFFORT.unknownVideo : 0;
+
 /** "12:27" or "1:02:03" in minutes; 0 when it is not a duration. */
 export function parseDuration(value: unknown): number {
   const parts = text(value).split(':').map(Number);
@@ -173,7 +178,7 @@ export function measureModuleStop(lecture: unknown, quizBank?: Record<string, un
     return {
       ...EMPTY,
       words: roundWords(countWords(bodyText(lecture.markdownContent))),
-      videoMinutes: text(lecture.videoId) ? positive(lecture.videoMinutes) || EFFORT.unknownVideo : 0,
+      videoMinutes: authoredVideoMinutes(lecture),
       mcq: quiz.mcq,
       typed: quiz.typed,
     };
@@ -197,11 +202,12 @@ export function measureModuleStop(lecture: unknown, quizBank?: Record<string, un
 export function measureConcept(concept: unknown): StopMeasure {
   if (!isRec(concept)) return { ...EMPTY };
   const words = roundWords(countWords(bodyText(concept.markdownContent)));
+  const videoMinutes = authoredVideoMinutes(concept);
   if (concept.type === 'challenge') {
     const tests = Array.isArray(concept.testCases) ? concept.testCases.length : 0;
-    return { ...EMPTY, words, independentMinutes: EFFORT.challengeBase + EFFORT.challengePerTest * tests };
+    return { ...EMPTY, words, videoMinutes, independentMinutes: EFFORT.challengeBase + EFFORT.challengePerTest * tests };
   }
-  return { ...EMPTY, words, extraMinutes: text(concept.starterCode).trim() ? EFFORT.runnableExample : 0 };
+  return { ...EMPTY, words, videoMinutes, extraMinutes: text(concept.starterCode).trim() ? EFFORT.runnableExample : 0 };
 }
 
 export function measureNetworkingLesson(lesson: unknown): StopMeasure {
