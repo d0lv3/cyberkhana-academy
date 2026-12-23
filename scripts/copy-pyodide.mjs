@@ -23,8 +23,15 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const src = join(root, 'node_modules', 'pyodide');
 const dest = join(root, 'public', 'pyodide');
 
+/**
+ * The loader is a module, and it is published with a .js name. Plenty of web
+ * servers do not know .mjs and send it as application/octet-stream, which a
+ * browser refuses to run as a module: the live one did, and every student
+ * silently got the CDN's copy instead of ours.
+ */
+const LOADER = { from: 'pyodide.mjs', to: 'pyodide.module.js' };
+
 const FILES = [
-  'pyodide.mjs',
   'pyodide.js',
   'pyodide.asm.js',
   'pyodide.asm.wasm',
@@ -44,7 +51,8 @@ mkdirSync(dest, { recursive: true });
 for (const file of FILES) {
   copyFileSync(join(src, file), join(dest, file));
 }
-console.log(`[copy-pyodide] ${FILES.length} runtime files → public/pyodide`);
+copyFileSync(join(src, LOADER.from), join(dest, LOADER.to));
+console.log(`[copy-pyodide] ${FILES.length + 1} runtime files → public/pyodide`);
 
 /* ── Vendor the allowlisted wheels ── */
 

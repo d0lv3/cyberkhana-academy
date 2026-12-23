@@ -22,7 +22,9 @@
  * fetching the runtime is not the snippet's time.
  */
 
-const PYODIDE_LOCAL = '/pyodide/pyodide.mjs';
+// Pyodide's own pyodide.mjs, under a name every server sends as JavaScript.
+// See LOADER in scripts/copy-pyodide.mjs.
+const PYODIDE_LOCAL = '/pyodide/pyodide.module.js';
 const PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.mjs';
 
 /**
