@@ -136,7 +136,7 @@ const ProgrammingLanguagePage: React.FC = () => {
             color: language.color,
           }}
         >
-          {language.name === 'Python' ? 'Py' : language.name === 'C' ? 'C' : '#!'}
+          {language.name === 'Python' ? 'Py' : language.name === 'C' ? 'C' : language.slug === 'rust' ? 'Rs' : '#!'}
         </div>
       }
     />

@@ -392,6 +392,10 @@
       "modules": []
     },
     {
+      "slug": "rust",
+      "modules": []
+    },
+    {
       "slug": "bash",
       "modules": [
         {

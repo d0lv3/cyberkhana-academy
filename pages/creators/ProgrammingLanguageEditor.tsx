@@ -47,7 +47,7 @@ const ProgrammingLanguageEditor: React.FC = () => {
    * authorises the write itself, by role or by grant. */
   const isAdminEdit = searchParams.get('admin') === '1' || searchParams.get('shared') === '1';
   const viaShare = searchParams.get('shared') === '1';
-  /* A built-in language (Python, C, C++, Bash): the first save writes an
+  /* A built-in language (Python, C, C++, Rust, Bash): the first save writes an
    * override that replaces its name/color/description everywhere. Its
    * modules and lessons are edited individually from the list, same as a
    * built-in module or concept. */

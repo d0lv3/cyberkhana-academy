@@ -2,10 +2,11 @@ import type { ProgrammingLanguage, ProgrammingModule, ProgrammingConcept } from 
 import python from './python';
 import c from './c';
 import cpp from './cpp';
+import rust from './rust';
 import bash from './bash';
 import { mergeProgrammingLanguages, getVisibleCreatorLanguages } from '../../services/creatorDataService';
 
-const staticLanguages: ProgrammingLanguage[] = [python, c, cpp, bash];
+const staticLanguages: ProgrammingLanguage[] = [python, c, cpp, rust, bash];
 
 /** Static languages (used for backwards-compat) */
 export const programmingLanguages: ProgrammingLanguage[] = staticLanguages;

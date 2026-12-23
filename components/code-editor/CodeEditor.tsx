@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
 import { cpp } from '@codemirror/lang-cpp';
+import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
@@ -9,7 +10,7 @@ import { tags } from '@lezer/highlight';
 interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  language?: 'python' | 'c' | 'cpp' | 'bash';
+  language?: 'python' | 'c' | 'cpp' | 'rust' | 'bash';
   readOnly?: boolean;
   minHeight?: string;
   /** A definite height gives CodeMirror its own scroller; without one the
@@ -187,13 +188,39 @@ const editorTheme = EditorView.theme({
   },
 });
 
-const langExtensions = {
+const langExtensions: Partial<Record<string, Extension[]>> = {
   python: [python()],
   // The CodeMirror C++ grammar covers C too; there is no separate one.
   c: [cpp()],
   cpp: [cpp()],
   bash: [],
 };
+
+const NO_EXTENSIONS: Extension[] = [];
+
+/* Rust's grammar is large and few lessons are in Rust, so it is fetched when an
+   editor asks for it. Until then the code shows without colours. */
+let rustGrammar: Extension[] | null = null;
+
+function useLanguageSupport(language: string): Extension[] {
+  const [, setLoaded] = useState(rustGrammar);
+  useEffect(() => {
+    if (language !== 'rust' || rustGrammar) return;
+    let mounted = true;
+    import('@codemirror/lang-rust')
+      .then(({ rust }) => {
+        rustGrammar = [rust()];
+        if (mounted) setLoaded(rustGrammar);
+      })
+      .catch(() => {
+        /* Colours are a nicety; the editor works without them. */
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [language]);
+  return (language === 'rust' ? rustGrammar : langExtensions[language]) ?? NO_EXTENSIONS;
+}
 
 const CodeEditor: React.FC<CodeEditorProps> = ({
   value,
@@ -203,12 +230,13 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
   minHeight = '200px',
   height,
 }) => {
+  const languageSupport = useLanguageSupport(language);
   return (
     <CodeMirror
       value={value}
       onChange={onChange}
       theme={[editorTheme, syntaxHighlighting(syntaxColors)]}
-      extensions={langExtensions[language] ?? []}
+      extensions={languageSupport}
       readOnly={readOnly}
       /* Read-only alone leaves the text contenteditable, which raises the
          keyboard on a phone as soon as it is tapped. Selecting and copying

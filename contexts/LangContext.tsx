@@ -241,6 +241,7 @@ const translations: Record<string, Record<Lang, string>> = {
   'lab.output': { en: 'Output', ar: 'المخرجات' },
   'lab.outputEmpty': { en: 'Run your code to see output here.', ar: 'شغّل الكود لعرض المخرجات هنا.' },
   'lab.error': { en: 'Error', ar: 'خطأ' },
+  'lab.messages': { en: 'Messages', ar: 'رسائل' },
   'lab.clear': { en: 'Clear', ar: 'مسح' },
   'lab.inputPanel': { en: 'Input panel', ar: 'لوحة الإدخال' },
   'lab.testsPanel': { en: 'Test results panel', ar: 'لوحة نتائج الاختبارات' },

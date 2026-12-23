@@ -1,10 +1,12 @@
 import React from 'react';
-import { ChevronRight, AlertTriangle, Clock, Trash2 } from 'lucide-react';
+import { ChevronRight, AlertTriangle, Clock, MessageSquare, Trash2 } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 
 interface OutputPanelProps {
   output: string;
   error?: string;
+  /** Compiler warnings and the program's stderr, from a run that worked. */
+  messages?: string;
   durationMs?: number;
   isRunning: boolean;
   onClear: () => void;
@@ -13,12 +15,13 @@ interface OutputPanelProps {
 const OutputPanel: React.FC<OutputPanelProps> = ({
   output,
   error,
+  messages,
   durationMs,
   isRunning,
   onClear,
 }) => {
   const { t, isArabic } = useLang();
-  const hasContent = output || error;
+  const hasContent = output || error || messages;
 
   return (
     <div className="flex flex-col h-full bg-[#080c14] overflow-hidden">
@@ -79,6 +82,22 @@ const OutputPanel: React.FC<OutputPanelProps> = ({
             </div>
             <pre className="text-[#ef4444]/80 whitespace-pre-wrap break-words text-[12px]">
               {error}
+            </pre>
+          </div>
+        )}
+
+        {!isRunning && messages && (
+          <div className={output || error ? 'mt-3' : ''}>
+            <div className="flex items-center gap-1.5 mb-1">
+              <MessageSquare size={11} className="text-[#f3a43a]" />
+              <span
+                className={`text-[9px] font-bold text-[#f3a43a] ${isArabic ? '' : 'uppercase tracking-widest'}`}
+              >
+                {t('lab.messages')}
+              </span>
+            </div>
+            <pre className="text-[#d9b27a] whitespace-pre-wrap break-words text-[12px]">
+              {messages}
             </pre>
           </div>
         )}

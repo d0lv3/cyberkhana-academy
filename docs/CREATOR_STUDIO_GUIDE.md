@@ -34,7 +34,7 @@ The Studio dashboard (`/creators`) shows:
 | Content type | Editor route | What it is |
 |---|---|---|
 | Networking Lesson | `/creators/networking/new` | Markdown explainer, with an optional interactive packet-flow simulation (+ optional quiz) |
-| Programming Content | `/creators/programming` | Modules and lesson/challenge concepts inside a language (Python) |
+| Programming Content | `/creators/programming` | Modules and lesson/challenge concepts inside a language (Python, C, C++, Rust, Bash) |
 | Module | `/creators/modules/new` | Standalone chapter/section module for the Modules hub, with optional hands-on labs |
 | OS Module | `/creators/os-modules/new` | Same structure, surfaced in OS Fundamentals |
 | Learning Path | `/creators/paths/new` | An ordered curriculum built from existing published content |
@@ -167,7 +167,8 @@ Gold `#f3a43a` = highlight · Red = blocked/dropped.
 
 ## 4. Programming Content
 
-Programming content lives *inside a language* (currently **Python**). Two levels:
+Programming content lives *inside a language* (**Python, C, C++, Rust, Bash**, or one
+added in the Studio). Two levels:
 
 ### 4a. Programming Module
 
@@ -211,7 +212,27 @@ challenges complete when the student's code **passes all test cases**.
 - [ ] Challenges: at least one test case
 - [ ] Recommended: Verify passes (solution beats your tests), hints written
 
-> The test runner is **Python-only** for now — C and Bash tracks are placeholders.
+> **Verify against tests** runs Python only for now. In C, C++, Rust and Bash, check your
+> solution in *Student Preview*, which runs every language exactly as a student's page does.
+
+### Writing for Rust
+
+Rust runs in the student's own browser, through Miri, the Rust compiler's own interpreter.
+Compile errors are the compiler's real messages. What to know when you write for it:
+
+- **It is Rust from June 2024, edition 2021**, with the standard library and no other
+  crates. `if let` joined with `&&` is newer than that, so it does not compile.
+- **The first Run downloads about 42 MB**, once per device. After that a small program
+  takes well under a second.
+- **It is much slower than compiled Rust.** Plan for loops of tens of thousands of steps,
+  not millions. A run is stopped after 20 seconds.
+- **Input works** through `std::io::stdin()`. Give the lesson a sample input, or a
+  challenge its input per test.
+- **Only `println!` and `print!` are compared with a test's expected output.** Compiler
+  warnings and `eprintln!` show under *Messages* and never fail a test. A panic, or
+  returning `Err` from `main`, does.
+- Threads, channels and `thread::sleep` work. Files cannot be written, and there is no
+  network.
 
 ---
 
@@ -491,7 +512,7 @@ print("hello")
 Conventions that keep lessons consistent:
 
 - One `#` H1 at the top, then `##` for sections.
-- Code blocks always carry a language tag (`python`, `bash`, `text`).
+- Code blocks always carry a language tag (`python`, `rust`, `bash`, `text`).
 - Use blockquotes for warnings/notes, not bold paragraphs.
 - Images: prefer **Insert Image** (uploads to the Academy) over hotlinking external sites.
 - Code and IPs render left-to-right automatically, even in Arabic UI.

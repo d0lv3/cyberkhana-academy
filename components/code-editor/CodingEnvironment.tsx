@@ -17,7 +17,7 @@ import OutputPanel from './OutputPanel';
 import ResizeHandle from '../ui/ResizeHandle';
 import { copyText } from '../ui/copyText';
 import type { ExecutionResult } from './PythonExecutor';
-import { runCode, isRunnerReady, warmUpRunner, type RunnerLanguage, type LoadProgress } from './runners';
+import { runCode, isRunnerReady, isCancellable, warmUpRunner, type RunnerLanguage, type LoadProgress } from './runners';
 import type { TestCase } from '../../data/programming/types';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -43,6 +43,7 @@ interface CodingEnvironmentProps {
 function readsInput(code: string, language: string): boolean {
   if (language === 'python') return /(^|[^\w.])input\s*\(/m.test(code);
   if (language === 'c' || language === 'cpp') return /\b(cin|getline|scanf|gets|fgets)\b/.test(code);
+  if (language === 'rust') return /\bstdin\b/.test(code);
   return /\bread\b|\$\(cat\)/.test(code);
 }
 
@@ -50,15 +51,17 @@ const FILE_NAMES: Record<string, string> = {
   python: 'main.py',
   c: 'main.c',
   cpp: 'main.cpp',
+  rust: 'main.rs',
   bash: 'main.sh',
 };
 
 /* Said only on the first Run of a session, while the runtime is fetched.
-   C and C++ fetch a compiler, which is the longest of these by far. */
+   C, C++ and Rust fetch a compiler, which is the longest of these by far. */
 const LOADING_LABEL: Record<string, string> = {
   python: 'Loading Python...',
   c: 'Loading compiler...',
   cpp: 'Loading compiler...',
+  rust: 'Loading compiler...',
   bash: 'Loading...',
 };
 
@@ -138,6 +141,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
   };
   const [output, setOutput] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [messages, setMessages] = useState<string | undefined>();
   const [durationMs, setDurationMs] = useState<number | undefined>();
   const [isRunning, setIsRunning] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -183,6 +187,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
     setTestResults(null);
     setOutput('');
     setError(undefined);
+    setMessages(undefined);
     if (!isRunnerReady(language)) setIsLoading(true);
     try {
       // Only feed stdin when the code actually reads it, so an unused box
@@ -200,6 +205,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
       if (activeRun.current !== controller) return;
       setOutput(result.output);
       setError(result.error);
+      setMessages(result.messages);
       setDurationMs(result.durationMs);
     } catch (err: any) {
       setError(err.message || 'Execution failed');
@@ -221,6 +227,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
     setIsRunning(true);
     setOutput('');
     setError(undefined);
+    setMessages(undefined);
     setTestResults(null);
     if (!isRunnerReady(language)) setIsLoading(true);
 
@@ -241,6 +248,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
         const actual = result.output.trimEnd();
         const expected = tc.expectedOutput.trimEnd();
         lastOutput = result.output;
+        setMessages(result.messages);
         results.push({ id: tc.id, passed: actual === expected, expected, actual, description: tc.description });
         if (result.error) {
           setError(result.error);
@@ -278,6 +286,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
     setStdin(sampleInput ?? '');
     setOutput('');
     setError(undefined);
+    setMessages(undefined);
     setTestResults(null);
     setShowSolution(false);
     setRevealedHints(0);
@@ -292,6 +301,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
   const clearOutput = () => {
     setOutput('');
     setError(undefined);
+    setMessages(undefined);
     setTestResults(null);
   };
 
@@ -317,7 +327,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {isRunning && (language === 'c' || language === 'cpp') && (
+          {isRunning && isCancellable(language) && (
             <button type="button" onClick={() => activeRun.current?.abort()}
               className="rounded px-2.5 py-1.5 text-[11px] font-semibold text-red-400 hover:bg-red-500/10">
               {isArabic ? 'إلغاء' : 'Cancel'}
@@ -498,7 +508,7 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
         style={{ height: outputHeight }}
         className="flex-shrink-0 border border-[#151d2e] rounded-b-lg overflow-hidden"
       >
-        <OutputPanel output={output} error={error} durationMs={durationMs} isRunning={isRunning} onClear={clearOutput} />
+        <OutputPanel output={output} error={error} messages={messages} durationMs={durationMs} isRunning={isRunning} onClear={clearOutput} />
       </div>
 
       {/* ── Hints & Solution ── */}

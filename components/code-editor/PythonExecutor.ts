@@ -19,6 +19,9 @@
 type ExecutionResult = {
   output: string;
   error?: string;
+  /** What a run that worked said beside its output: compiler warnings and the
+   *  program's own stderr. Kept apart because a test compares `output` exactly. */
+  messages?: string;
   durationMs: number;
 };
 

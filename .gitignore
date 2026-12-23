@@ -11,3 +11,6 @@ public/pyodide/
 
 # Vendored in by scripts/copy-emception.mjs (see scripts/emception-manifest.json)
 public/emception/
+
+# Vendored in by scripts/copy-miri.mjs (see scripts/miri-manifest.json)
+public/rust/

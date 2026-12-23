@@ -1,6 +1,6 @@
 /* ─── Programming Fundamentals Data Types ─── */
 
-export type SupportedLanguage = 'python' | 'cpp' | 'bash';
+export type SupportedLanguage = 'python' | 'cpp' | 'rust' | 'bash';
 
 export type TestCase = {
   id: string;

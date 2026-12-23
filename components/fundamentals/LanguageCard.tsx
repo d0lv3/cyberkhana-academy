@@ -16,6 +16,8 @@ function glyphFor(language: ProgrammingLanguage): string {
       return 'C';
     case 'cpp':
       return 'C++';
+    case 'rust':
+      return 'Rs';
     case 'bash':
       return '$_';
     default:

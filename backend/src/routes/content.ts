@@ -106,7 +106,7 @@ const ADMIN_ITEM_BUCKETS: ContentBucketKey[] = [
 /** The languages that ship in the bundle (data/programming/index.ts on the
  *  client) — kept in sync here since only an admin may redefine or hide one
  *  of these through a patch, never a permitted creator. */
-const BUILTIN_PROGRAMMING_SLUGS = new Set(['python', 'c', 'cpp', 'bash']);
+const BUILTIN_PROGRAMMING_SLUGS = new Set(['python', 'c', 'cpp', 'rust', 'bash']);
 
 function isAdminItemBucket(value: string): value is ContentBucketKey {
   return (ADMIN_ITEM_BUCKETS as readonly string[]).includes(value);
