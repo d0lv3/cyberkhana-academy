@@ -122,6 +122,7 @@ function getWorker(): Worker {
       run.resolve({
         output: data.output ?? '',
         ...(data.error ? { error: data.error } : {}),
+        ...(data.messages ? { messages: data.messages } : {}),
         durationMs: data.durationMs ?? 0,
       });
     }

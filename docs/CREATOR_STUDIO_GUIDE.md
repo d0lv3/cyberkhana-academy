@@ -225,6 +225,14 @@ tests invalidates a previous verification.
 **How completion works:** lessons complete via the **Complete & Continue** button;
 challenges complete when the student's code **passes all test cases**.
 
+**How a test is marked:** the output must match exactly, and the program must not crash or
+run out of time. Compiler warnings, and what a Python or Rust program writes to its error
+stream, show under *Messages* and never fail a test. In C and C++ the error stream is part
+of the output.
+
+> C++ `throw` ends the program here, and `try` and `catch` do not work yet. Leave exceptions
+> out of C++ lessons.
+
 ### Publish checklist (hard blocks shown by the editor)
 
 - [ ] English title

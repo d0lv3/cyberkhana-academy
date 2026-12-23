@@ -215,6 +215,18 @@ async function loadRuntime(): Promise<any> {
  * first thing they would ask about, so each one is dropped along with the
  * source and caret lines indented under it.
  */
+/** What a program that called exit() said: its own stderr, and the code or text
+ *  it left with, which Python puts last in the traceback. */
+function exitMessages(stderr: string): { messages?: string } {
+  const [said, traceback = ''] = stderr.split(/^Traceback \(most recent call last\):$/m);
+  const status = /^SystemExit(?:: (.*))?$/m.exec(traceback)?.[1] ?? '';
+  const left = !status || status === '0' || status === 'None'
+    ? ''
+    : /^-?\d+$/.test(status) ? `The program ended with exit code ${status}.` : status;
+  const messages = [said.trimEnd(), left].filter(Boolean).join('\n');
+  return messages ? { messages } : {};
+}
+
 function cleanPythonError(raw: string): string {
   // If it's our timeout message, return as-is
   if (raw.includes('timed out')) return raw;
@@ -321,7 +333,9 @@ sys.stderr = sys.__stderr__
     const stderr: string = py.globals.get('__stderr_val') || '';
     const durationMs = Math.round(performance.now() - start);
 
-    done(stderr ? { output: stdout, error: stderr, durationMs } : { output: stdout, durationMs });
+    /* The program finished, so what it wrote to stderr is something it chose to
+       say, or a warning of Python's. Neither is a failure. */
+    done(stderr ? { output: stdout, messages: stderr.trimEnd(), durationMs } : { output: stdout, durationMs });
   } catch (err: any) {
     /* Whatever was printed before the error, and the traceback itself.
        Python writes the traceback to sys.stderr, which setupCode has pointed
@@ -337,6 +351,17 @@ sys.stderr = sys.__stderr__
       traceback = py.globals.get('__stderr_val') || '';
     } catch {
       // ignore collection errors
+    }
+
+    /* exit() and sys.exit() raise, but the program ended because it meant to.
+       C, Rust and Bash do not call that an error either. */
+    if (err?.type === 'SystemExit') {
+      done({
+        output: partialOutput,
+        ...exitMessages(traceback),
+        durationMs: Math.round(performance.now() - start),
+      });
+      return;
     }
 
     done({

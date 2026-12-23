@@ -198,9 +198,14 @@ const TOOLCHAIN_NOISE = [
 // in an editor and easy to lose in a copy-paste.
 const ANSI = /\u001b\[[0-9;]*m/g;
 
+/** clang's closing tally. It arrives with no line break, on another stream from
+ *  the messages it counts, and ends up glued to the first of them. */
+const TALLY = /\d+ (?:warning|error)s?(?: and \d+ errors?)? generated\.\n?/g;
+
 function cleanDiagnostics(raw: string): string {
   return raw
     .replace(ANSI, '')
+    .replace(TALLY, '')
     .split('\n')
     .filter((line) => !TOOLCHAIN_NOISE.some((pattern) => pattern.test(line)))
     .join('\n')

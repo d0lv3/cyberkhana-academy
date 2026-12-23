@@ -249,7 +249,15 @@ const CodingEnvironment: React.FC<CodingEnvironmentProps> = ({
         const expected = tc.expectedOutput.trimEnd();
         lastOutput = result.output;
         setMessages(result.messages);
-        results.push({ id: tc.id, passed: actual === expected, expected, actual, description: tc.description });
+        // The right output does not make up for a crash or a timeout after it.
+        const matches = actual === expected;
+        results.push({
+          id: tc.id,
+          passed: matches && !result.error,
+          expected,
+          actual: matches && result.error ? '(error)' : actual,
+          description: tc.description,
+        });
         if (result.error) {
           setError(result.error);
           setDurationMs(result.durationMs);

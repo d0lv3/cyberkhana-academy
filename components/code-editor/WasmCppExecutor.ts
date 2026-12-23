@@ -89,9 +89,12 @@ export async function runWasmCpp(
 
   const run = await runArtifact(built.artifact, stdin, signal);
 
-  /* Warnings are worth showing, but never at the cost of hiding the program's
-     own output — they go above it, the way a terminal would have shown them. */
-  const output = built.diagnostics ? `${built.diagnostics}\n${run.output}` : run.output;
-
-  return { output, error: run.error, durationMs: elapsed() };
+  /* Warnings are worth showing, but not as part of the output: a challenge
+     compares that exactly, and a right answer must not fail over a warning. */
+  return {
+    output: run.output,
+    error: run.error,
+    ...(built.diagnostics ? { messages: built.diagnostics } : {}),
+    durationMs: elapsed(),
+  };
 }

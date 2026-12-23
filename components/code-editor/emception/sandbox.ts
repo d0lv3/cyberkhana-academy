@@ -37,6 +37,20 @@ export interface RunOutcome {
    bytes and a checkout on Windows may not store them the way it built them. */
 const BOOTSTRAP = bootstrapHtml.replace(/\r\n/g, '\n');
 
+/** A crash in words a student can use. Emscripten's own are about its build
+ *  flags, or name the WebAssembly instruction that stopped. */
+function describeCrash(raw: string): string {
+  if (/exception catching is disabled/i.test(raw)) {
+    return 'The program stopped because of an exception. Catching one with try and catch does not work here yet.';
+  }
+  if (/divide by zero|integer overflow/.test(raw)) return 'The program crashed: division by zero.';
+  if (/memory access out of bounds|table index|maximum call stack/i.test(raw)) {
+    return 'The program crashed: it used memory it does not own. Check array indexes, pointers, and functions that keep calling themselves.';
+  }
+  const aborted = /^Aborted\((?:Runtime error: )?([\s\S]*)\)$/.exec(raw)?.[1];
+  return `The program crashed: ${aborted ?? raw}`;
+}
+
 /** Compile output in, program output back. Never rejects; failures are data. */
 export function runArtifact(artifact: string, stdin = '', signal?: AbortSignal): Promise<RunOutcome> {
   return new Promise((resolve) => {
@@ -77,7 +91,13 @@ export function runArtifact(artifact: string, stdin = '', signal?: AbortSignal):
         return;
       }
       if (data?.done) {
-        finish({ output: data.output ?? '', error: data.error, timedOut: false });
+        const output = data.output ?? '';
+        if (!data.error) finish({ output, timedOut: false });
+        else {
+          // An abort is also printed. Once, as the error, is enough.
+          const printed = output.endsWith(data.error) ? output.slice(0, -data.error.length).trimEnd() : output;
+          finish({ output: printed, error: describeCrash(data.error), timedOut: false });
+        }
       }
     }
 
