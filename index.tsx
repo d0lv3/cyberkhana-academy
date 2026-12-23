@@ -1,5 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+// Before the router: it has to hear the Back button first.
+import './services/backButton';
 import App from './App';
 import './index.css';
 

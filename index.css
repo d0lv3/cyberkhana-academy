@@ -108,6 +108,25 @@
     .nav-nudge { animation: none; }
   }
 
+  /* The Content Studio's name being underlined by its pen. One stroke, drawn
+     once, with the pen on the end of it all the way along. */
+  @keyframes studio-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes studio-pen {
+    0%   { transform: translate(-60px, 1px) rotate(-6deg); }
+    22%  { transform: translate(-46px, -1.5px) rotate(5deg); }
+    55%  { transform: translate(-25px, 0.5px) rotate(-5deg); }
+    82%  { transform: translate(-9px, -1px) rotate(4deg); }
+    100% { transform: none; }
+  }
+  .studio-line {
+    stroke-dasharray: 1;
+    animation: studio-line 0.9s cubic-bezier(0.45, 0.05, 0.35, 1) 0.25s backwards;
+  }
+  .studio-pen { animation: studio-pen 0.9s cubic-bezier(0.45, 0.05, 0.35, 1) 0.25s backwards; }
+  @media (prefers-reduced-motion: reduce) {
+    .studio-line, .studio-pen { animation: none; }
+  }
+
   /* Infinite horizontal ticker (content must be duplicated once) */
   @keyframes marquee {
     from { transform: translateX(0); }
@@ -708,7 +727,6 @@
 @media (max-width: 767.98px) {
   .coding-toolbar button { min-height: 44px; min-width: 44px; font-size: 12px; }
   .creator-toolbar button { min-height: 44px; }
-  .creator-layout .grid > * { min-width: 0; }
   .creator-section-tabs > button { min-height: 64px; flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; }
   .coding-toolbar > :last-child { flex-wrap: wrap; }
   .level-summary-hero { width: 100%; border-top: 1px solid var(--brand-border); padding-top: 1rem; }

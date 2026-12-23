@@ -1,5 +1,6 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useId } from 'react';
 import { X, Plus } from 'lucide-react';
+import { fieldCls, labelCls, useTr } from './module-editor/fields';
 
 interface TagInputProps {
   value: string[];
@@ -11,9 +12,11 @@ interface TagInputProps {
 const TagInput: React.FC<TagInputProps> = ({
   value,
   onChange,
-  placeholder = 'Type and press Enter',
+  placeholder,
   label,
 }) => {
+  const tr = useTr();
+  const id = useId();
   const [input, setInput] = useState('');
 
   const addTag = useCallback(() => {
@@ -46,7 +49,7 @@ const TagInput: React.FC<TagInputProps> = ({
   return (
     <div>
       {label && (
-        <label className="block text-xs font-semibold text-[#9aa5bf] mb-1.5">{label}</label>
+        <label htmlFor={id} className={`${labelCls} mb-1.5`}>{label}</label>
       )}
 
       {/* Tags */}
@@ -55,15 +58,16 @@ const TagInput: React.FC<TagInputProps> = ({
           {value.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-[#1a2332] border border-[#263248] text-[#d2d7e3]"
+              className="inline-flex items-center gap-1 ps-2.5 rounded-lg text-[13px] font-medium bg-[#1a2332] border border-[#263248] text-[#d2d7e3]"
             >
-              {tag}
+              <bdi>{tag}</bdi>
               <button
                 type="button"
                 onClick={() => removeTag(tag)}
-                className="text-[#8592ad] hover:text-red-400 transition-colors"
+                aria-label={tr(`Remove ${tag}`, `إزالة ${tag}`)}
+                className="flex h-8 w-8 touch:h-11 touch:w-10 items-center justify-center rounded-lg text-[#9aa5bf] outline-none hover:text-red-400 focus-visible:ring-2 focus-visible:ring-[#00a859] transition-colors"
               >
-                <X size={10} />
+                <X size={13} aria-hidden />
               </button>
             </span>
           ))}
@@ -73,21 +77,23 @@ const TagInput: React.FC<TagInputProps> = ({
       {/* Input */}
       <div className="flex items-center gap-2">
         <input
+          id={id}
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          className="flex-1 bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]"
-          dir="ltr"
+          placeholder={placeholder ?? tr('Type and press Enter', 'اكتب ثم اضغط Enter')}
+          className={`${fieldCls} min-w-0 flex-1`}
+          dir="auto"
         />
         <button
           type="button"
           onClick={addTag}
           disabled={!input.trim()}
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#1a2332] border border-[#263248] text-[#8592ad] hover:text-[#00a859] hover:border-[#00a859]/40 transition-all disabled:opacity-40"
+          aria-label={tr('Add it', 'إضافة')}
+          className="w-11 h-11 flex flex-shrink-0 items-center justify-center rounded-[10px] bg-[#1a2332] border border-[#263248] text-[#b4bcd0] outline-none hover:text-[#74dfac] hover:border-[#354562] focus-visible:ring-2 focus-visible:ring-[#00a859] transition-colors disabled:opacity-40"
         >
-          <Plus size={14} />
+          <Plus size={16} aria-hidden />
         </button>
       </div>
     </div>

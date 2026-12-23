@@ -1,612 +1,497 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, Edit3, Trash2, Eye, EyeOff, Clock, Activity, Lock, User, ShieldCheck, ListOrdered } from 'lucide-react';
-import EnhancedCard from '../../components/ui/EnhancedCard';
-import Button from '../../components/ui/EnhancedButton';
-import CreatorLayout from '../../components/creators/CreatorLayout';
-import StatusBadge from '../../components/creators/StatusBadge';
-import { confirmDialog } from '../../components/ui/ConfirmHost';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ListOrdered } from 'lucide-react';
+import ShareTab from '../../components/creators/ShareTab';
+import StudioList, { type ListGroup, type ListRow, type ListScope } from '../../components/creators/studio/StudioList';
+import { btnPrimary, btnSecond } from '../../components/creators/studio/ui';
+import { studioType } from '../../components/creators/studio/studioTypes';
+import { count, minutes } from '../../components/creators/studio/format';
+import { checksOfLesson, checksOfUnit } from '../../components/creators/studio/checks';
+import {
+  byNewest,
+  confirmDelete,
+  deleteAction,
+  leaveAction,
+  leaveShare,
+  loadShares,
+  ownerName,
+  pendingFirst,
+  publishAction,
+  sayFailed,
+  switchAnyone,
+  switchPublished,
+  useRemote,
+  withoutOwner,
+  withStatus,
+} from '../../components/creators/studio/listData';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { hasPerm } from '../../services/permissions';
-import { networkingLessons } from '../../data/networking';
-import { simulationStepCount } from '../../components/network-sim/types';
+import { getNetworkingLessons, networkingLessons } from '../../data/networking';
+import type { NetworkingLesson } from '../../components/network-sim/types';
 import {
-  getCreatorNetworkingLessons,
   deleteNetworkingLesson,
-  saveNetworkingLesson,
-  fetchAllModeratableNetworkingForAdmin,
-  getCreatorNetworkingUnits,
   deleteNetworkingUnit,
+  fetchNetworkingForAdmin,
+  getCreatorNetworkingLessons,
+  getCreatorNetworkingUnits,
+  saveItemAsAdmin,
+  saveNetworkingLesson,
   saveNetworkingUnit,
-  fetchAllModeratableNetworkingUnitsForAdmin,
   type AdminPublishedNetworkingLesson,
   type AdminPublishedNetworkingUnit,
 } from '../../services/creatorDataService';
-import {
-  statusOf,
-  authorOf,
-  type CreatorNetworkingLesson,
-  type NetworkingUnit,
-} from '../../services/creatorTypes';
-import { ADMIN_NETWORKING_STASH } from './networkingEditStash';
+import { creditOf, statusOf, type CreatorNetworkingLesson, type NetworkingUnit } from '../../services/creatorTypes';
+import { deleteSharedItem, saveSharedItem, BUCKET_LABEL } from '../../services/collabService';
+import { stashSet } from '../../services/studioStash';
+import { pickText } from '../../services/contentLang';
+import { ADMIN_NETWORKING_STASH, type AdminNetworkingStash } from './networkingEditStash';
 import { ADMIN_UNIT_STASH, type AdminUnitStash } from './networkingUnitStash';
 import { ownerLabel } from './ownerLabel';
-import ShareTab from '../../components/creators/ShareTab';
-import SharedWithMe, { type SharedGroup } from '../../components/creators/SharedWithMe';
-import {
-  fetchSharedWithMe,
-  saveSharedItem,
-  deleteSharedItem,
-  BUCKET_LABEL,
-} from '../../services/collabService';
-import { stashSet } from '../../services/studioStash';
 
-/** Stash a foreign lesson + its owner, then open it in the editor (admin mode). */
-function openAdminEdit(
-  navigate: ReturnType<typeof useNavigate>,
-  lesson: AdminPublishedNetworkingLesson
-): void {
-  const { _ownerId, _ownerName, _bucket, ...clean } = lesson;
-  stashSet(
-    ADMIN_NETWORKING_STASH,
-    JSON.stringify({ id: lesson.id, ownerId: _ownerId, ownerName: _ownerName, lesson: clean })
-  );
-  navigate(`/creators/networking/edit/${lesson.id}?admin=1`);
-}
+const BUCKET = 'networking-lessons' as const;
+const type = studioType('networking');
 
+/** Networking lessons, laid out by the units that hold them. */
 const NetworkingCreator: React.FC = () => {
   const navigate = useNavigate();
-  const { t, lang } = useLang();
+  const { lang } = useLang();
   const { user } = useAuth();
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   const canCreate = hasPerm(user, 'networking');
   const isAdmin = user?.role === 'admin';
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [, redraw] = useState(0);
+  const changed = () => redraw((n) => n + 1);
 
-  const creatorLessons = getCreatorNetworkingLessons();
-
-  // Admin-only: every published networking lesson on the platform, this
-  // admin's own included — the section below is the one place to see what is
-  // actually live, whoever wrote it.
-  const [allPublished, setAllPublished] = useState<AdminPublishedNetworkingLesson[]>([]);
-  useEffect(() => {
-    if (!isAdmin) return;
-    fetchAllModeratableNetworkingForAdmin()
-      .then(setAllPublished)
-      .catch(() => setAllPublished([]));
-  }, [isAdmin, refreshKey]);
-
-  const isMine = (lesson: AdminPublishedNetworkingLesson) => lesson._ownerId === user?._id;
-
-  /* ── Units: the groups the Networking page lays lessons out in ── */
-  const creatorUnits = getCreatorNetworkingUnits()
+  const lessons = getCreatorNetworkingLessons();
+  const units = getCreatorNetworkingUnits()
     .slice()
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 
-  // Admin-only: every published or in-review unit, whoever arranged it.
-  const [allUnits, setAllUnits] = useState<AdminPublishedNetworkingUnit[]>([]);
-  useEffect(() => {
-    if (!isAdmin) return;
-    fetchAllModeratableNetworkingUnitsForAdmin()
-      .then(setAllUnits)
-      .catch(() => setAllUnits([]));
-  }, [isAdmin, refreshKey]);
+  const shared = useRemote(loadShares<CreatorNetworkingLesson>(BUCKET), []);
+  const everyone = useRemote<{ lessons: AdminPublishedNetworkingLesson[]; units: AdminPublishedNetworkingUnit[] }>(
+    isAdmin ? fetchNetworkingForAdmin : null,
+    { lessons: [], units: [] }
+  );
 
-  const editUnit = (unit: AdminPublishedNetworkingUnit) => {
+  const untitled = t('Untitled lesson', 'درس بلا عنوان');
+  const nameOf = (lesson: { title: { en: string; ar: string } }) => pickText(lesson.title, lang) || untitled;
+  /** Found by either title, and by tag, whichever language this is read in. */
+  const wordsOf = (lesson: { title: { en: string; ar: string }; tags?: string[] }) => `${lesson.title.en} ${lesson.title.ar} ${lesson.tags?.join(' ') ?? ''}`;
+  const unitName = (unit: NetworkingUnit) => pickText(unit.title, lang) || t('Untitled unit', 'مرحلة بلا عنوان');
+
+  /* ── Mine ── */
+
+  const lessonRow = (lesson: CreatorNetworkingLesson): ListRow => {
+    const status = statusOf(lesson);
+    const to = `/creators/networking/edit/${lesson.id}`;
+    return {
+      key: lesson.id,
+      title: nameOf(lesson),
+      subtitle: pickText(lesson.description, lang),
+      words: wordsOf(lesson),
+      length: minutes(lesson.estimatedMinutes, lang),
+      updatedAt: lesson.updatedAt,
+      status,
+      to,
+      actions: [
+        publishAction(status, lang, async () => {
+          const done = await switchPublished({
+            title: nameOf(lesson),
+            original: networkingLessons.some((l) => l.id === lesson.id),
+            status,
+            checks: checksOfLesson(lesson, lang),
+            save: (next) => saveNetworkingLesson(withStatus(lesson, next)),
+            openEditor: () => navigate(`${to}?publish=1`),
+            lang,
+          });
+          if (done) changed();
+        }),
+        deleteAction(lang, async () => {
+            const ok = await confirmDelete({
+              title: t(`Delete "${nameOf(lesson)}"?`, `حذف «${nameOf(lesson)}»؟`),
+              message: networkingLessons.some((l) => l.id === lesson.id)
+                ? t(
+                    'Your edited copy is removed for good, and the built-in lesson comes back in its place.',
+                    'ستُحذف نسختك المعدّلة نهائيًا، ويعود الدرس المدمج مكانها.'
+                  )
+                : t(
+                    'This networking lesson and its simulation will be permanently removed.',
+                    'سيُحذف درس الشبكات هذا ومحاكاته نهائيًا.'
+                  ),
+              lang,
+            });
+            if (!ok) return;
+            deleteNetworkingLesson(lesson.id);
+            changed();
+          }),
+      ],
+    };
+  };
+
+  /** A lesson someone else wrote, standing in one of my units. */
+  const guestRow = (lesson: NetworkingLesson): ListRow => ({
+    key: lesson.id,
+    title: nameOf(lesson),
+    subtitle: t(`By ${creditOf(lesson).displayName}`, `بقلم ${creditOf(lesson).displayName}`),
+    length: minutes(lesson.estimatedMinutes, lang),
+    dateText: '',
+    status: 'published',
+    guest: true,
+  });
+
+  const mine = new Map(lessons.map((l) => [l.id, l]));
+  const live = new Map(getNetworkingLessons().map((l) => [l.id, l]));
+  const isLive = (id: string) => live.has(id);
+  const placed = new Set<string>();
+
+  const unitGroups: ListGroup[] = units.map((unit) => {
+    const rows: ListRow[] = [];
+    for (const id of unit.lessonIds) {
+      if (placed.has(id)) continue;
+      const own = mine.get(id);
+      const other = own ? undefined : live.get(id);
+      if (!own && !other) continue;
+      placed.add(id);
+      rows.push(own ? lessonRow(own) : guestRow(other!));
+    }
+    const status = statusOf(unit);
+    const to = `/creators/networking/units/edit/${unit.id}`;
+    return {
+      key: unit.id,
+      name: unitName(unit),
+      meta: t(
+        `Unit ${unit.order}, ${count(unit.lessonIds.length, 'lesson', 'en')}`,
+        `المرحلة ${unit.order}، ${count(unit.lessonIds.length, 'lesson', 'ar')}`
+      ),
+      status,
+      edit: { label: t('Edit unit', 'تعديل المرحلة'), to },
+      actions: [
+        publishAction(status, lang, async () => {
+          const done = await switchPublished({
+            title: unitName(unit),
+            status,
+            checks: checksOfUnit(unit, lang, isLive),
+            save: (next) => saveNetworkingUnit(withStatus(unit, next)),
+            openEditor: () => navigate(`${to}?publish=1`),
+            lang,
+          });
+          if (done) changed();
+        }),
+        deleteAction(lang, async () => {
+            const ok = await confirmDelete({
+              title: t(`Delete the unit "${unitName(unit)}"?`, `حذف مرحلة «${unitName(unit)}»؟`),
+              message: t(
+                'Its lessons stay as they are, and learners find them under More lessons.',
+                'تبقى دروسها كما هي ويجدها المتعلمون ضمن الدروس الأخرى.'
+              ),
+              lang,
+            });
+            if (!ok) return;
+            deleteNetworkingUnit(unit.id);
+            changed();
+          }, t('Delete unit', 'حذف المرحلة')),
+      ],
+      rows,
+      add: canCreate
+        ? { label: t('Add a lesson to this unit', 'أضف درسًا إلى هذه المرحلة'), to: `/creators/networking/new?unit=${unit.id}` }
+        : undefined,
+      emptyText: t('No lessons in this unit yet.', 'لا دروس في هذه المرحلة بعد.'),
+    };
+  });
+
+  const loose = lessons.filter((l) => !placed.has(l.id)).sort(byNewest);
+  const looseGroup: ListGroup[] = loose.length
+    ? [
+        {
+          key: 'loose',
+          name: units.length ? t('Not in a unit', 'خارج المراحل') : undefined,
+          meta: units.length ? t('Shown to learners after the units', 'تظهر للمتعلمين بعد المراحل') : undefined,
+          rows: loose.map(lessonRow),
+          add: !units.length && canCreate ? { label: t('Add a lesson', 'أضف درسًا'), to: type.newRoute } : undefined,
+        },
+      ]
+    : [];
+
+  /* ── Shared with me ── */
+
+  const sharedGroups: ListGroup[] = shared.data.map((share) => {
+    const who = ownerName(share.owner, lang);
+    const ownerId = share.owner?.id ?? '';
+    const open = (lesson: CreatorNetworkingLesson, publish = false) => {
+      const stash: AdminNetworkingStash = { id: lesson.id, ownerId, ownerName: who, lesson };
+      stashSet(ADMIN_NETWORKING_STASH, JSON.stringify(stash));
+      navigate(`/creators/networking/edit/${lesson.id}?shared=1${publish ? '&publish=1' : ''}`);
+    };
+    return {
+      key: share.grantId,
+      name: t(`From ${who}`, `من ${who}`),
+      meta: share.owner?.username ? `@${share.owner.username}` : undefined,
+      actions: [
+        leaveAction(lang, async () => {
+            if (await leaveShare(share, BUCKET_LABEL[BUCKET][lang], lang)) shared.reload();
+          }),
+      ],
+      rows: share.items
+        .slice()
+        .sort(byNewest)
+        .map((lesson) => {
+          const status = statusOf(lesson);
+          return {
+            key: lesson.id,
+            title: nameOf(lesson),
+            subtitle: pickText(lesson.description, lang),
+            words: wordsOf(lesson),
+            length: minutes(lesson.estimatedMinutes, lang),
+            updatedAt: lesson.updatedAt,
+            status,
+            open: () => open(lesson),
+            actions: [
+              publishAction(status, lang, async () => {
+                const done = await switchPublished({
+                  title: nameOf(lesson),
+                  status,
+                  checks: checksOfLesson(lesson, lang),
+                  save: (next) => saveSharedItem(ownerId, BUCKET, withStatus(lesson, next)),
+                  openEditor: () => open(lesson, true),
+                  lang,
+                });
+                if (done) shared.reload();
+              }),
+              deleteAction(lang, async () => {
+                  const ok = await confirmDelete({
+                    title: t(`Delete "${nameOf(lesson)}"?`, `حذف «${nameOf(lesson)}»؟`),
+                    message: t(`It will be permanently removed from ${who}'s content.`, `سيُحذف نهائيًا من محتوى ${who}.`),
+                    lang,
+                  });
+                  if (!ok) return;
+                  try {
+                    await deleteSharedItem(ownerId, BUCKET, lesson.id);
+                    shared.reload();
+                  } catch (err) {
+                    await sayFailed(err, lang);
+                  }
+                }),
+            ],
+          };
+        }),
+      emptyText: t('Nothing in it yet.', 'لا يوجد شيء فيها بعد.'),
+    };
+  });
+
+  /* ── Everyone (admins) ── */
+
+  const openPublished = (lesson: AdminPublishedNetworkingLesson, publish = false) => {
+    const tail = publish ? 'publish=1' : '';
+    if (lesson._ownerId === user?._id) {
+      navigate(`/creators/networking/edit/${lesson.id}${tail && `?${tail}`}`);
+      return;
+    }
+    const stash: AdminNetworkingStash = { id: lesson.id, ownerId: lesson._ownerId, ownerName: lesson._ownerName, lesson: withoutOwner(lesson) };
+    stashSet(ADMIN_NETWORKING_STASH, JSON.stringify(stash));
+    navigate(`/creators/networking/edit/${lesson.id}?admin=1${tail && `&${tail}`}`);
+  };
+
+  const openUnit = (unit: AdminPublishedNetworkingUnit, publish = false) => {
+    const tail = publish ? 'publish=1' : '';
     if (unit._ownerId === user?._id) {
-      navigate(`/creators/networking/units/edit/${unit.id}`);
+      navigate(`/creators/networking/units/edit/${unit.id}${tail && `?${tail}`}`);
       return;
     }
-    const { _ownerId, _ownerName, _bucket, ...clean } = unit;
-    const stash: AdminUnitStash = { id: unit.id, ownerId: _ownerId, ownerName: _ownerName, unit: clean };
+    const stash: AdminUnitStash = { id: unit.id, ownerId: unit._ownerId, ownerName: unit._ownerName, unit: withoutOwner(unit) };
     stashSet(ADMIN_UNIT_STASH, JSON.stringify(stash));
-    navigate(`/creators/networking/units/edit/${unit.id}?admin=1`);
+    navigate(`/creators/networking/units/edit/${unit.id}?admin=1${tail && `&${tail}`}`);
   };
 
-  const toggleUnitPublish = (unit: NetworkingUnit) => {
-    const next = statusOf(unit) === 'published' ? 'draft' : 'published';
-    saveNetworkingUnit({ ...unit, status: next, isPublished: next === 'published' });
-    setRefreshKey((k) => k + 1);
+  const switchForeign = async (opts: Parameters<typeof switchAnyone>[0]) => {
+    if (!(await switchAnyone(opts))) return;
+    changed();
+    everyone.reload();
   };
 
-  const removeUnit = async (unit: NetworkingUnit) => {
-    const ok = await confirmDialog({
-      title: lang === 'ar' ? 'حذف المرحلة؟' : 'Delete unit?',
-      message:
-        lang === 'ar'
-          ? 'ستُحذف المرحلة نهائيا. تبقى دروسها كما هي وتظهر ضمن الدروس الأخرى.'
-          : 'The unit will be permanently removed. Its lessons stay as they are and show under More lessons.',
-      confirmLabel: t('studio.delete'),
+  const everyoneGroups: ListGroup[] = [];
+  if (everyone.data.units.length) {
+    everyoneGroups.push({
+      key: 'units',
+      name: t('Units', 'المراحل'),
+      rows: everyone.data.units
+        .map((unit) => ({ unit, status: statusOf(unit), updatedAt: unit.updatedAt }))
+        .sort((a, b) => pendingFirst(a, b) || (Number(a.unit.order) || 0) - (Number(b.unit.order) || 0))
+        .map(({ unit, status }) => {
+          const own = unit._ownerId === user?._id;
+          const by = ownerLabel(unit._ownerId, unit._ownerName, user?._id, lang);
+          return {
+            key: `${unit._ownerId}-${unit.id}`,
+            title: unitName(unit),
+            subtitle: t(
+              `${own ? 'By you' : `By ${by}`}, ${count(unit.lessonIds.length, 'lesson', 'en')}`,
+              `${own ? 'بقلمك' : `بقلم ${by}`}، ${count(unit.lessonIds.length, 'lesson', 'ar')}`
+            ),
+            icon: ListOrdered,
+            updatedAt: unit.updatedAt,
+            status,
+            open: () => openUnit(unit),
+            actions: [
+              publishAction(status, lang, () =>
+                switchForeign({
+                  mine: own,
+                  author: by,
+                  title: unitName(unit),
+                  status,
+                  checks: checksOfUnit(unit, lang, isLive),
+                  save: (next) => {
+                    const saved = withStatus(withoutOwner(unit), next);
+                    if (own) saveNetworkingUnit(saved);
+                    else return saveItemAsAdmin(unit._ownerId, 'networking-units', saved);
+                  },
+                  openEditor: () => openUnit(unit, true),
+                  lang,
+                })
+              ),
+            ],
+          };
+        }),
     });
-    if (!ok) return;
-    deleteNetworkingUnit(unit.id);
-    setRefreshKey((k) => k + 1);
-  };
-
-  /* ── Lessons another creator has shared with me ── */
-  const [shared, setShared] = useState<SharedGroup<CreatorNetworkingLesson>[]>([]);
-  const loadShared = useCallback(() => {
-    fetchSharedWithMe<CreatorNetworkingLesson>()
-      .then((buckets) =>
-        setShared(
-          buckets
-            .filter((b) => b.bucket === 'networking-lessons')
-            .map((b) => ({ grantId: b.grantId, owner: b.owner, items: b.items }))
-        )
-      )
-      .catch(() => setShared([]));
-  }, []);
-  useEffect(loadShared, [loadShared, refreshKey]);
-
-  /** Open a shared lesson in the editor, writing back to its owner's bucket. */
-  const editShared = (ownerId: string, lesson: CreatorNetworkingLesson) => {
-    const owner = shared.find((g) => g.owner?.id === ownerId)?.owner;
-    stashSet(
-      ADMIN_NETWORKING_STASH,
-      JSON.stringify({
-        id: lesson.id,
-        ownerId,
-        ownerName: owner?.displayName ?? '',
-        lesson,
-      })
-    );
-    navigate(`/creators/networking/edit/${lesson.id}?shared=1`);
-  };
-
-  const toggleSharedPublish = async (ownerId: string, lesson: CreatorNetworkingLesson) => {
-    const next = statusOf(lesson) === 'published' ? 'draft' : 'published';
-    await saveSharedItem(ownerId, 'networking-lessons', {
-      ...lesson,
-      status: next,
-      isPublished: next === 'published',
-      updatedAt: new Date().toISOString(),
+  }
+  if (everyone.data.lessons.length) {
+    everyoneGroups.push({
+      key: 'lessons',
+      name: everyone.data.units.length ? t('Lessons', 'الدروس') : undefined,
+      rows: everyone.data.lessons
+        .map((lesson) => ({ lesson, status: statusOf(lesson), updatedAt: lesson.updatedAt }))
+        .sort((a, b) => pendingFirst(a, b) || byNewest(a, b))
+        .map(({ lesson, status }) => {
+          const own = lesson._ownerId === user?._id;
+          return {
+            key: `${lesson._ownerId}-${lesson.id}`,
+            title: nameOf(lesson),
+            subtitle: own ? t('By you', 'بقلمك') : t(`By ${lesson._ownerName}`, `بقلم ${lesson._ownerName}`),
+            length: minutes(lesson.estimatedMinutes, lang),
+            updatedAt: lesson.updatedAt,
+            status,
+            open: () => openPublished(lesson),
+            actions: [
+              publishAction(status, lang, () =>
+                switchForeign({
+                  mine: own,
+                  author: lesson._ownerName,
+                  title: nameOf(lesson),
+                  status,
+                  checks: checksOfLesson(lesson, lang),
+                  save: (next) => {
+                    const saved = withStatus(withoutOwner(lesson), next);
+                    if (own) saveNetworkingLesson(saved);
+                    else return saveItemAsAdmin(lesson._ownerId, BUCKET, saved);
+                  },
+                  openEditor: () => openPublished(lesson, true),
+                  lang,
+                })
+              ),
+            ],
+          };
+        }),
     });
-    setRefreshKey((k) => k + 1);
-  };
+  }
 
-  const deleteShared = async (ownerId: string, lesson: CreatorNetworkingLesson) => {
-    const ok = await confirmDialog({
-      title: lang === 'ar' ? 'حذف الدرس؟' : 'Delete lesson?',
-      message:
-        lang === 'ar'
-          ? 'سيُحذف هذا الدرس نهائيًا من محتوى مالكه.'
-          : "This lesson will be permanently removed from its owner's content.",
-      confirmLabel: t('studio.delete'),
-    });
-    if (!ok) return;
-    await deleteSharedItem(ownerId, 'networking-lessons', lesson.id);
-    setRefreshKey((k) => k + 1);
-  };
+  /* ── Built-in ──
+   * One that has been edited is listed as what it now is, an ordinary lesson. */
+  const replaced = new Set([...lessons.map((l) => l.id), ...everyone.data.lessons.map((l) => l.id)]);
+  const builtin = networkingLessons.filter((l) => !replaced.has(l.id));
 
-  // A built-in is "overridden" once a published lesson shares its id (this
-  // admin's own, or another author's). Hide it so it isn't listed twice.
-  const overriddenIds = new Set<string>([
-    ...creatorLessons.map((l) => l.id),
-    ...allPublished.map((l) => l.id),
-  ]);
-  const visibleStatic = networkingLessons.filter((l) => !overriddenIds.has(l.id));
-
-  /** Open a published lesson: mine goes through the normal own-bucket editor
-   * (local-first, so the cache stays in step); anyone else's goes through the
-   * server-side admin edit. */
-  const editPublished = (lesson: AdminPublishedNetworkingLesson) => {
-    if (isMine(lesson)) navigate(`/creators/networking/edit/${lesson.id}`);
-    else openAdminEdit(navigate, lesson);
-  };
-
-  /** Admin edits a built-in lesson. If an override already exists, edit that;
-   * otherwise open the static lesson in copy-on-write mode. */
-  const editBuiltin = (id: string) => {
-    if (creatorLessons.some((l) => l.id === id)) {
-      navigate(`/creators/networking/edit/${id}`);
-      return;
-    }
-    const override = allPublished.find((l) => l.id === id);
-    if (override) {
-      editPublished(override);
-      return;
-    }
-    navigate(`/creators/networking/edit/${id}?builtin=1`);
-  };
-
-  const handleDelete = async (id: string) => {
-    if (
-      await confirmDialog({
-        title: lang === 'ar' ? 'حذف الدرس؟' : 'Delete lesson?',
-        message:
-          lang === 'ar'
-            ? 'سيُحذف درس الشبكات هذا ومحاكاته نهائيًا.'
-            : 'This networking lesson and its simulation will be permanently removed.',
-        confirmLabel: t('studio.delete'),
-      })
-    ) {
-      deleteNetworkingLesson(id);
-      setRefreshKey((k) => k + 1);
-    }
-  };
-
-  const handleTogglePublish = (lesson: any) => {
-    const next = statusOf(lesson) === 'published' ? 'draft' : 'published';
-    saveNetworkingLesson({ ...lesson, status: next, isPublished: next === 'published' });
-    setRefreshKey((k) => k + 1);
-  };
+  const scopes: ListScope[] = [
+    {
+      id: 'mine',
+      groups: [...unitGroups, ...looseGroup],
+      empty: {
+        title: t("You haven't written a networking lesson yet", 'لم تكتب درس شبكات بعد'),
+        text: t(
+          'A lesson is a page of text, with a quiz and a simulation of packets on the move if you want them.',
+          'الدرس صفحة نصية، ويمكن أن ترافقها أسئلة ومحاكاة لحركة الحزم.'
+        ),
+        action: canCreate ? (
+          <Link to={type.newRoute} className={btnPrimary}>
+            {t('Write the first one', 'اكتب أول درس')}
+          </Link>
+        ) : undefined,
+      },
+    },
+    {
+      id: 'shared',
+      groups: sharedGroups,
+      state: shared.state,
+      retry: shared.reload,
+      note: sharedGroups.length
+        ? t(
+            "You have the owner's rights here: edit, publish and delete. The original author stays on the content.",
+            'لديك هنا صلاحيات المالك: التعديل والنشر والحذف. يبقى اسم المؤلف الأصلي على المحتوى.'
+          )
+        : undefined,
+      empty: { title: t('Nobody has shared their lessons with you yet', 'لم يشارك أحد دروسه معك بعد') },
+    },
+    ...(networkingLessons.length
+      ? [
+          {
+            id: 'builtin' as const,
+            groups: builtin.length
+              ? [
+                  {
+                    key: 'builtin',
+                    rows: builtin.map((lesson) => ({
+                      key: lesson.id,
+                      title: nameOf(lesson),
+                      subtitle: pickText(lesson.description, lang),
+                      words: wordsOf(lesson),
+                      length: minutes(lesson.estimatedMinutes, lang),
+                      dateText: t('Built-in', 'مدمج'),
+                      status: 'published' as const,
+                      to: isAdmin ? `/creators/networking/edit/${lesson.id}?builtin=1` : undefined,
+                    })),
+                  },
+                ]
+              : [],
+            note: isAdmin
+              ? t(
+                  'These came with the Academy. Updating one creates an editable copy that replaces the original for everyone.',
+                  'هذه الدروس جاءت مع الأكاديمية. تحديث أحدها ينشئ نسخة قابلة للتعديل تحل محل الأصل للجميع.'
+                )
+              : t('These came with the Academy. Only an admin can change them.', 'هذه الدروس جاءت مع الأكاديمية، ولا يغيّرها إلا المشرف.'),
+            empty: { title: t('Every built-in lesson has been edited, and is listed under its author', 'عُدّلت كل الدروس المدمجة وتظهر لدى أصحابها') },
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            id: 'everyone' as const,
+            groups: everyoneGroups,
+            state: everyone.state,
+            retry: everyone.reload,
+            note: t(
+              "Everything that is live or sent for review, whoever wrote it. Editing keeps the author's name on it. Drafts stay private to their author.",
+              'كل ما هو منشور أو مُرسل للمراجعة، مهما كان مؤلفه. يبقى اسم المؤلف عند التعديل، وتبقى المسودات خاصة بأصحابها.'
+            ),
+            empty: { title: t('Nothing is published or in review yet', 'لا يوجد شيء منشور أو قيد المراجعة بعد') },
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <CreatorLayout
-      title={lang === 'ar' ? 'دروس الشبكات' : 'Networking Lessons'}
-      backTo="/creators"
-      backLabel={t('studio.contentStudio')}
-    >
-      {/* New lesson + share this tab (both permission-gated) */}
-      {canCreate && (
-        <div className="flex justify-end gap-2">
-          <ShareTab
-            bucket="networking-lessons"
-            label={BUCKET_LABEL['networking-lessons'][lang]}
-            onChange={() => setRefreshKey((k) => k + 1)}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            leftIcon={<ListOrdered size={14} />}
-            onClick={() => navigate('/creators/networking/units/new')}
-          >
-            {lang === 'ar' ? 'مرحلة جديدة' : 'New unit'}
-          </Button>
-          <Button
-            size="sm"
-            leftIcon={<Plus size={14} />}
-            onClick={() => navigate('/creators/networking/new')}
-          >
-            {t('studio.newLesson')}
-          </Button>
-        </div>
-      )}
-
-      {/* ── Units ── */}
-      <div className="space-y-3">
-        <div>
-          <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-            {lang === 'ar' ? 'مراحلك' : 'Your units'} {creatorUnits.length > 0 && `(${creatorUnits.length})`}
-          </h2>
-          <p className="text-xs text-[#8592ad] mt-1">
-            {lang === 'ar'
-              ? 'تجمع المراحل الدروس في المسار الذي يراه الطلاب في صفحة الشبكات. الدروس التي لا تنتمي لمرحلة تظهر بعدها.'
-              : 'Units group lessons into the path students see on the Networking page. Lessons in no unit are listed after them.'}
-          </p>
-        </div>
-
-        {creatorUnits.length === 0 ? (
-          <EnhancedCard padding="lg" className="text-center">
-            <p className="text-sm text-[#8592ad]">
-              {lang === 'ar' ? 'لا توجد مراحل بعد.' : 'No units yet.'}
-            </p>
-          </EnhancedCard>
-        ) : (
-          creatorUnits.map((unit) => (
-            <EnhancedCard key={unit.id} padding="none" hoverable className="overflow-hidden group">
-              <div className="flex items-center gap-4 px-5 py-4">
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 bg-[#60a5fa]/10 border border-[#60a5fa]/20">
-                  <ListOrdered size={16} className="text-[#60a5fa]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                    {unit.title[lang] || unit.title.en || t('studio.untitled')}
-                  </h3>
-                  <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                    {unit.lessonIds.length} {t(unit.lessonIds.length === 1 ? 'card.lesson' : 'card.lessons')} ·{' '}
-                    {lang === 'ar' ? `الترتيب ${unit.order}` : `position ${unit.order}`}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <StatusBadge status={statusOf(unit)} />
-                  <button
-                    onClick={() => toggleUnitPublish(unit)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#00a859] hover:bg-[#00a859]/10 transition-all"
-                    title={statusOf(unit) === 'published' ? t('studio.unpublish') : t('studio.publish')}
-                  >
-                    {statusOf(unit) === 'published' ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-                  <button
-                    onClick={() => navigate(`/creators/networking/units/edit/${unit.id}`)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#60a5fa] hover:bg-[#60a5fa]/10 transition-all"
-                    title={t('studio.edit')}
-                  >
-                    <Edit3 size={13} />
-                  </button>
-                  <button
-                    onClick={() => removeUnit(unit)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-red-400 hover:bg-red-500/10 transition-all"
-                    title={t('studio.delete')}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            </EnhancedCard>
-          ))
-        )}
-
-        {/* Admin: everyone's live and in-review units, to moderate */}
-        {isAdmin && allUnits.some((u) => u._ownerId !== user?._id) && (
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck size={14} className="text-[#f3a43a]" />
-              <h3 className="text-xs font-bold text-[#8592ad] uppercase tracking-wider">
-                {lang === 'ar' ? 'مراحل المنشئين الآخرين' : "Other creators' units"}
-              </h3>
-            </div>
-            {allUnits
-              .filter((u) => u._ownerId !== user?._id)
-              .map((unit) => (
-                <EnhancedCard key={`${unit._ownerId}-${unit.id}`} padding="none" hoverable className="overflow-hidden">
-                  <div className="flex items-center gap-4 px-5 py-4">
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 bg-[#f3a43a]/10 border border-[#f3a43a]/20">
-                      <ListOrdered size={16} className="text-[#f3a43a]" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                        {unit.title[lang] || unit.title.en || t('studio.untitled')}
-                      </h3>
-                      <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                        {ownerLabel(unit._ownerId, unit._ownerName, user?._id, lang)} · {unit.lessonIds.length}{' '}
-                        {t(unit.lessonIds.length === 1 ? 'card.lesson' : 'card.lessons')}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <StatusBadge status={statusOf(unit)} />
-                      <button
-                        onClick={() => editUnit(unit)}
-                        title={lang === 'ar' ? 'تعديل (مشرف)' : 'Edit as admin'}
-                        className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#f3a43a] hover:bg-[#f3a43a]/10 transition-all"
-                      >
-                        <Edit3 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </EnhancedCard>
-              ))}
-          </div>
-        )}
-      </div>
-
-      {/* Built-in lessons */}
-      {visibleStatic.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-            {t('studio.builtInLessons')}
-          </h2>
-          {isAdmin && (
-            <p className="text-xs text-[#8592ad] -mt-1">
-              {lang === 'ar'
-                ? 'كمشرف، يمكنك تعديل الدروس المدمجة. أول حفظ ينشئ نسخة قابلة للتعديل تحل محل الأصل.'
-                : 'As an admin you can edit built-in lessons. The first save creates an editable copy that replaces the original.'}
-            </p>
-          )}
-          {visibleStatic.map((lesson) => (
-            <EnhancedCard key={lesson.id} padding="none" className="overflow-hidden">
-              <div className="flex items-center gap-4 px-5 py-4">
-                <div className="w-10 h-10 rounded-lg bg-[#60a5fa]/10 border border-[#60a5fa]/20 flex items-center justify-center flex-shrink-0">
-                  <Lock size={16} className="text-[#60a5fa]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                    {lesson.title.en}
-                  </h3>
-                  <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                    {lesson.description.en}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 flex-shrink-0" dir="ltr">
-                  <span className="text-[10px] font-medium text-[#7c8aa6] flex items-center gap-1">
-                    <Clock size={10} /> {lesson.estimatedMinutes}m
-                  </span>
-                  <span className="text-[10px] font-medium text-[#7c8aa6] flex items-center gap-1">
-                    <Activity size={10} /> {simulationStepCount(lesson.simulation)}{' '}
-                    {t('studio.stepsLabel')}
-                  </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1a2332] border border-[#263248] text-[#8592ad]">
-                    {t('studio.builtIn')}
-                  </span>
-                  {isAdmin && (
-                    <button
-                      onClick={() => editBuiltin(lesson.id)}
-                      title={lang === 'ar' ? 'تعديل (مشرف)' : 'Edit as admin'}
-                      className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#9fef00] hover:bg-[#9fef00]/10 transition-all"
-                    >
-                      <Edit3 size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </EnhancedCard>
-          ))}
-        </div>
-      )}
-
-      {/* Creator lessons */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-          {t('studio.yourLessons')} {creatorLessons.length > 0 && `(${creatorLessons.length})`}
-        </h2>
-
-        {creatorLessons.length === 0 ? (
-          <EnhancedCard padding="xl" className="text-center">
-            <p className="text-sm text-[#8592ad] mb-4">
-              {lang === 'ar'
-                ? 'لا توجد دروس مخصصة بعد. أنشئ أول درس شبكات لك!'
-                : 'No custom lessons yet. Create your first networking lesson!'}
-            </p>
-            {canCreate && (
-              <Button
-                size="sm"
-                leftIcon={<Plus size={14} />}
-                onClick={() => navigate('/creators/networking/new')}
-              >
-                {t('studio.createLesson')}
-              </Button>
-            )}
-          </EnhancedCard>
-        ) : (
-          creatorLessons.map((lesson) => (
-            <EnhancedCard key={lesson.id} padding="none" hoverable className="overflow-hidden group">
-              <div className="flex items-center gap-4 px-5 py-4">
-                <div
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                    statusOf(lesson) === 'published'
-                      ? 'bg-[#00a859]/10 border border-[#00a859]/20'
-                      : 'bg-[#1a2332] border border-[#263248]'
-                  }`}
-                >
-                  {statusOf(lesson) === 'published' ? (
-                    <Eye size={16} className="text-[#00a859]" />
-                  ) : (
-                    <EyeOff size={16} className="text-[#8592ad]" />
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                    {lesson.title.en || t('studio.untitled')}
-                  </h3>
-                  <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                    {lesson.description.en || t('studio.noDescription')}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <span className="hidden md:flex text-[10px] font-medium text-[#7c8aa6] items-center gap-1">
-                    <User size={10} /> {authorOf(lesson)}
-                  </span>
-                  <span className="text-[10px] font-medium text-[#7c8aa6] flex items-center gap-1">
-                    <Clock size={10} /> {lesson.estimatedMinutes}m
-                  </span>
-
-                  <StatusBadge status={statusOf(lesson)} />
-
-                  <button
-                    onClick={() => handleTogglePublish(lesson)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#00a859] hover:bg-[#00a859]/10 transition-all"
-                    title={statusOf(lesson) === 'published' ? t('studio.unpublish') : t('studio.publish')}
-                  >
-                    {statusOf(lesson) === 'published' ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
-
-                  <button
-                    onClick={() => navigate(`/creators/networking/edit/${lesson.id}`)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#60a5fa] hover:bg-[#60a5fa]/10 transition-all"
-                    title={t('studio.edit')}
-                  >
-                    <Edit3 size={13} />
-                  </button>
-
-                  <button
-                    onClick={() => handleDelete(lesson.id)}
-                    className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-red-400 hover:bg-red-500/10 transition-all"
-                    title={t('studio.delete')}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            </EnhancedCard>
-          ))
-        )}
-      </div>
-
-      <SharedWithMe
-        groups={shared}
-        label={BUCKET_LABEL['networking-lessons'][lang]}
-        title={(l) => l.title.en || t('studio.untitled')}
-        subtitle={(l) => l.description.en || t('studio.noDescription')}
-        meta={(l) => (
-          <span className="flex items-center gap-1 text-[10px] font-medium text-[#7c8aa6]">
-            <Clock size={10} /> {l.estimatedMinutes}m
-          </span>
-        )}
-        onEdit={editShared}
-        onTogglePublish={toggleSharedPublish}
-        onDelete={deleteShared}
-        onChange={() => setRefreshKey((k) => k + 1)}
-      />
-
-      {/* ── Admin: every published networking lesson (any author, mine too) ── */}
-      {isAdmin && allPublished.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={14} className="text-[#f3a43a]" />
-            <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-              {lang === 'ar' ? 'دروس الشبكات المنشورة وقيد المراجعة' : 'Published & in-review networking lessons'} (
-              {allPublished.length})
-            </h2>
-          </div>
-          <p className="text-xs text-[#8592ad] -mt-1">
-            {lang === 'ar'
-              ? 'كل ما هو منشور على المنصة، بما في ذلك دروسك. يمكنك تعديل أي منها وتبقى ملكية المؤلف كما هي.'
-              : "Everything live on the platform plus everything submitted for review, your own lessons included. You can edit any of them; the original author is kept."}
-          </p>
-
-          {allPublished.map((lesson) => (
-            <EnhancedCard
-              key={`${lesson._ownerId}-${lesson.id}`}
-              padding="none"
-              hoverable
-              className="overflow-hidden group"
-            >
-              <div className="flex items-center gap-4 px-5 py-4">
-                <div
-                  className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                    isMine(lesson)
-                      ? 'bg-[#00a859]/10 border border-[#00a859]/20'
-                      : 'bg-[#f3a43a]/10 border border-[#f3a43a]/20'
-                  }`}
-                >
-                  <Eye size={16} className={isMine(lesson) ? 'text-[#00a859]' : 'text-[#f3a43a]'} />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                    {lesson.title.en || t('studio.untitled')}
-                  </h3>
-                  <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                    {lesson.description.en || t('studio.noDescription')}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0" dir="ltr">
-                  <span className="hidden md:flex text-[10px] font-medium text-[#7c8aa6] items-center gap-1">
-                    <User size={10} />{' '}
-                    {ownerLabel(lesson._ownerId, lesson._ownerName, user?._id, lang)}
-                  </span>
-                  <span className="text-[10px] font-medium text-[#7c8aa6] flex items-center gap-1">
-                    <Clock size={10} /> {lesson.estimatedMinutes}m
-                  </span>
-                  <StatusBadge status={statusOf(lesson)} />
-
-                  <button
-                    onClick={() => editPublished(lesson)}
-                    title={
-                      isMine(lesson)
-                        ? t('studio.edit')
-                        : lang === 'ar'
-                          ? 'تعديل (مشرف)'
-                          : 'Edit as admin'
-                    }
-                    className={`w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] transition-all ${
-                      isMine(lesson)
-                        ? 'hover:text-[#60a5fa] hover:bg-[#60a5fa]/10'
-                        : 'hover:text-[#f3a43a] hover:bg-[#f3a43a]/10'
-                    }`}
-                  >
-                    <Edit3 size={13} />
-                  </button>
-                </div>
-              </div>
-            </EnhancedCard>
-          ))}
-        </div>
-      )}
-    </CreatorLayout>
+    <StudioList
+      type={type}
+      scopes={scopes}
+      controls={
+        canCreate && (
+          <>
+            <ShareTab bucket={BUCKET} label={BUCKET_LABEL[BUCKET][lang]} onChange={shared.reload} />
+            <Link to="/creators/networking/units/new" className={btnSecond}>
+              <ListOrdered size={16} aria-hidden /> {t('New unit', 'مرحلة جديدة')}
+            </Link>
+          </>
+        )
+      }
+      primary={canCreate ? { label: type.create[lang], to: type.newRoute } : undefined}
+    />
   );
 };
 

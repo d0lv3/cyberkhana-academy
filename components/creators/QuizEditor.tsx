@@ -1,10 +1,10 @@
 import React from 'react';
-import { Plus, Trash2, HelpCircle, CheckCircle2, Circle, Keyboard, ListChecks } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, Circle, Keyboard, ListChecks } from 'lucide-react';
 import type { LocalizedQuizQuestion, QuizKind } from '../../services/creatorTypes';
 import { answerMask } from '../../data/linuxQuizData';
 import { useLang } from '../../contexts/LangContext';
 import { hasText, otherLang, type Lang } from '../../services/contentLang';
-import { MissingMark, Reference, type EditingLanguage } from './module-editor/fields';
+import { fieldCls, MissingMark, Reference, type EditingLanguage } from './module-editor/fields';
 
 interface QuizEditorProps {
   value: LocalizedQuizQuestion[];
@@ -15,8 +15,11 @@ interface QuizEditorProps {
   editing?: EditingLanguage;
 }
 
-const inputCls =
-  'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
+const inputCls = fieldCls;
+
+/** A round-cornered button holding one icon. */
+const iconCls =
+  'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-[#9aa5bf] outline-none transition-colors hover:bg-red-500/10 hover:text-[#ff9a9a] focus-visible:ring-2 focus-visible:ring-[#00a859] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#9aa5bf] touch:h-11 touch:w-11';
 
 const MAX_OPTIONS = 6;
 
@@ -146,10 +149,7 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
   return (
     <div className="space-y-4">
       {quiz.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#263248] bg-[#0d1420] py-6 text-center">
-          <HelpCircle size={20} className="mx-auto text-[#7c8aa6] mb-2" />
-          <p className="text-xs text-[#8592ad]">{isArabic ? 'لا يوجد اختبار في هذا الدرس بعد.' : 'No quiz on this lesson yet.'}</p>
-        </div>
+        <p className="text-sm text-[#9aa5bf]">{isArabic ? 'لا يوجد اختبار في هذا الدرس بعد.' : 'No quiz on this lesson yet.'}</p>
       ) : (
         quiz.map((q, qi) => {
           const kind: QuizKind = q.kind === 'text' ? 'text' : 'mcq';
@@ -163,12 +163,13 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
           return (
           <div key={qi} className="rounded-lg border border-[#263248] bg-[#0d1117] p-3.5" dir={isArabic ? 'rtl' : 'ltr'}>
             <div className="flex items-start gap-2 mb-3">
-              <span className="mt-2 text-[11px] font-bold text-[#8592ad] w-5 flex-shrink-0">
+              <span className="mt-3 w-5 flex-shrink-0 text-[13px] font-semibold text-[#9aa5bf]">
                 {isArabic ? 'س' : 'Q'}{qi + 1}
               </span>
               <div className="min-w-0 flex-1">
                 <input
                   value={prompt}
+                  aria-label={isArabic ? `السؤال ${qi + 1}` : `Question ${qi + 1}`}
                   onChange={(e) => updateQuestion(qi, arabicSlot ? { questionAr: e.target.value } : { question: e.target.value })}
                   placeholder={
                     bilingual && !compare && hasText(promptOther) ? promptOther : isArabic ? 'نص السؤال…' : 'Question prompt…'
@@ -190,30 +191,32 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
               <button
                 type="button"
                 onClick={() => removeQuestion(qi)}
-                className="mt-1 w-7 h-7 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 hover:bg-red-500/10 transition-all flex-shrink-0"
+                className={`mt-1 ${iconCls}`}
                 title={isArabic ? 'حذف السؤال' : 'Remove question'}
                 aria-label={isArabic ? 'حذف السؤال' : 'Remove question'}
               >
-                <Trash2 size={14} />
+                <Trash2 size={16} aria-hidden />
               </button>
             </div>
 
             {/* How this one is asked. Per question, not per quiz: a section can
                 mix a couple of recall questions in among the options. */}
-            <div className="mb-3 flex items-center gap-1 ps-7">
+            <div role="group"
+              aria-label={isArabic ? 'طريقة السؤال' : 'How it is asked'}
+              className="mb-3 flex flex-wrap items-center gap-1.5 ps-7">
               {KINDS.map(({ value, label, labelAr, icon: KindIcon }) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setKind(qi, value)}
                   aria-pressed={kind === value}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#00a859] touch:min-h-[44px] ${
                     kind === value
-                      ? 'border-[#00a859]/45 bg-[#00a859]/10 text-[#00a859]'
-                      : 'border-[#263248] bg-[#0a0f18] text-[#7c8aa6] hover:text-[#9aa5bf]'
+                      ? 'border-[#00a859]/45 bg-[#10271f] text-[#74dfac]'
+                      : 'border-[#263248] bg-[#0a0f18] text-[#9aa5bf] hover:text-[#d2d7e3]'
                   }`}
                 >
-                  <KindIcon size={12} /> {isArabic ? labelAr : label}
+                  <KindIcon size={15} aria-hidden /> {isArabic ? labelAr : label}
                 </button>
               ))}
             </div>
@@ -222,13 +225,14 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
               <div className="space-y-1.5 ps-7">
                 <input
                   value={answer}
+                  aria-label={isArabic ? `إجابة السؤال ${qi + 1}` : `Answer to question ${qi + 1}`}
                   onChange={(e) => updateQuestion(qi, arabicSlot ? { answerAr: e.target.value } : { answer: e.target.value })}
                   placeholder={isArabic ? 'الإجابة، مثل: مرحبًا بالعالم' : 'The answer, e.g. Hello World'}
                   {...typed}
                   className={`${inputCls} ${answer.trim() ? 'border-[#00a859]/40' : ''}`}
                 />
                 {compare && <Reference text={answerOther} lang={other} mono />}
-                <p className="text-[11px] leading-relaxed text-[#7c8aa6]">
+                <p className="text-[13px] leading-relaxed text-[#8592ad]">
                   {isArabic
                     ? 'لا تؤثر حالة الأحرف الإنجليزية أو المسافات الزائدة في التصحيح؛ مثلًا تُقبل “hello world” بدل “Hello World”.'
                     : 'Marked case-insensitively, and extra spaces are ignored, so “hello world” passes for “Hello World”.'}
@@ -263,14 +267,15 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
                         title={correct ? (isArabic ? 'الإجابة الصحيحة' : 'Correct answer') : (isArabic ? 'تحديد إجابة صحيحة' : 'Mark as correct')}
                         aria-label={correct ? (isArabic ? 'الإجابة الصحيحة' : 'Correct answer') : (isArabic ? 'تحديد إجابة صحيحة' : 'Mark as correct')}
                         aria-pressed={correct}
-                        className={`flex-shrink-0 transition-colors ${
-                          correct ? 'text-[#00a859]' : 'text-[#7c8aa6] hover:text-[#9aa5bf]'
+                        className={`-mx-1.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#00a859] touch:h-11 touch:w-11 ${
+                          correct ? 'text-[#2fbf7d]' : 'text-[#8592ad] hover:text-[#d2d7e3]'
                         }`}
                       >
-                        {correct ? <CheckCircle2 size={18} /> : <Circle size={18} />}
+                        {correct ? <CheckCircle2 size={20} aria-hidden /> : <Circle size={20} aria-hidden />}
                       </button>
                       <input
                         value={opt}
+                        aria-label={isArabic ? `السؤال ${qi + 1}، الخيار ${oi + 1}` : `Question ${qi + 1}, option ${oi + 1}`}
                         onChange={(e) => updateOption(qi, oi, e.target.value)}
                         placeholder={
                           bilingual && !compare && hasText(optOther) ? optOther : isArabic ? `الخيار ${oi + 1}` : `Option ${oi + 1}`
@@ -282,11 +287,11 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
                         type="button"
                         onClick={() => removeOption(qi, oi)}
                         disabled={q.options.length <= 2}
-                        className="w-7 h-7 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 hover:bg-red-500/10 transition-all flex-shrink-0 disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-[#7c8aa6]"
+                        className={iconCls}
                         title={isArabic ? 'حذف الخيار' : 'Remove option'}
                         aria-label={isArabic ? 'حذف الخيار' : 'Remove option'}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={16} aria-hidden />
                       </button>
                     </div>
                     {compare && (
@@ -302,9 +307,9 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
                 <button
                   type="button"
                   onClick={() => addOption(qi)}
-                  className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-[#8592ad] hover:text-[#00a859] transition-colors"
+                  className="flex min-h-[40px] items-center gap-2 rounded-lg px-2 text-[13px] font-semibold text-[#9aa5bf] outline-none transition-colors hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859] touch:min-h-[44px]"
                 >
-                  <Plus size={12} /> {isArabic ? 'إضافة خيار' : 'Add option'}
+                  <Plus size={15} aria-hidden /> {isArabic ? 'إضافة خيار' : 'Add option'}
                 </button>
               )}
             </div>
@@ -317,9 +322,9 @@ const QuizEditor: React.FC<QuizEditorProps> = ({ value, onChange, editing }) => 
       <button
         type="button"
         onClick={addQuestion}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#8592ad] bg-[#0d1420] border border-dashed border-[#263248] hover:border-[#00a859]/40 hover:text-[#00a859] transition-all"
+        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#3a475f] text-[13px] font-semibold text-[#b4bcd0] outline-none transition-colors hover:border-[#5a6b8c] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859]"
       >
-        <Plus size={13} /> {isArabic ? 'إضافة سؤال' : 'Add Question'}
+        <Plus size={15} aria-hidden /> {isArabic ? 'أضف سؤالًا' : 'Add a question'}
       </button>
     </div>
   );

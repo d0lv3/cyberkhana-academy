@@ -1,240 +1,282 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, Edit3, Trash2, Eye, EyeOff, Clock, ListChecks, User, Route } from 'lucide-react';
-import EnhancedCard from '../../components/ui/EnhancedCard';
-import Button from '../../components/ui/EnhancedButton';
-import DifficultyBadge from '../../components/ui/DifficultyBadge';
-import CreatorLayout from '../../components/creators/CreatorLayout';
-import StatusBadge from '../../components/creators/StatusBadge';
-import { confirmDialog } from '../../components/ui/ConfirmHost';
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import ShareTab from '../../components/creators/ShareTab';
+import StudioList, { type ListGroup, type ListRow, type ListScope } from '../../components/creators/studio/StudioList';
+import { btnPrimary } from '../../components/creators/studio/ui';
+import { studioType } from '../../components/creators/studio/studioTypes';
+import { count, hours } from '../../components/creators/studio/format';
+import { checksOfPath } from '../../components/creators/studio/checks';
+import {
+  byNewest,
+  confirmDelete,
+  deleteAction,
+  leaveAction,
+  leaveShare,
+  loadShares,
+  ownerName,
+  pendingFirst,
+  publishAction,
+  sayFailed,
+  switchAnyone,
+  switchPublished,
+  useRemote,
+  withoutOwner,
+  withStatus,
+} from '../../components/creators/studio/listData';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { hasPerm } from '../../services/permissions';
-import { getCreatorPaths, deletePath, savePath } from '../../services/creatorDataService';
-import { statusOf, authorOf, type CreatorPath } from '../../services/creatorTypes';
-import ShareTab from '../../components/creators/ShareTab';
-import SharedWithMe, { type SharedGroup } from '../../components/creators/SharedWithMe';
+import { buildCatalogIndex } from '../../data/pathCatalog';
 import {
-  fetchSharedWithMe,
-  saveSharedItem,
-  deleteSharedItem,
-  BUCKET_LABEL,
-} from '../../services/collabService';
-import { SHARED_PATH_STASH } from './sharedPathStash';
-import { coverImageSrc } from '../../data/fundamentalsData';
+  deletePath,
+  fetchAllModeratablePathsForAdmin,
+  getCreatorPaths,
+  saveItemAsAdmin,
+  savePath,
+  type AdminPublishedPath,
+} from '../../services/creatorDataService';
+import { statusOf, type CreatorPath } from '../../services/creatorTypes';
+import { deleteSharedItem, saveSharedItem, BUCKET_LABEL } from '../../services/collabService';
 import { stashSet } from '../../services/studioStash';
+import { pickText } from '../../services/contentLang';
+import { SHARED_PATH_STASH, type SharedPathStash } from './sharedPathStash';
+
+const type = studioType('path');
 
 const PathsCreator: React.FC = () => {
   const navigate = useNavigate();
-  const { t, lang } = useLang();
+  const { lang } = useLang();
   const { user } = useAuth();
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   const canCreate = hasPerm(user, 'paths');
-  const [refreshKey, setRefreshKey] = useState(0);
+  const isAdmin = user?.role === 'admin';
+  const [, redraw] = useState(0);
+  const changed = () => redraw((n) => n + 1);
 
   const paths = getCreatorPaths();
+  const catalog = useMemo(() => buildCatalogIndex(), []);
+  const live = (key: string) => catalog.has(key);
 
-  /* ── Paths another creator has shared with me ── */
-  const [shared, setShared] = useState<SharedGroup<CreatorPath>[]>([]);
-  const loadShared = useCallback(() => {
-    fetchSharedWithMe<CreatorPath>()
-      .then((buckets) =>
-        setShared(
-          buckets
-            .filter((b) => b.bucket === 'paths')
-            .map((b) => ({ grantId: b.grantId, owner: b.owner, items: b.items }))
-        )
-      )
-      .catch(() => setShared([]));
-  }, []);
-  useEffect(loadShared, [loadShared, refreshKey]);
+  const shared = useRemote(loadShares<CreatorPath>('paths'), []);
+  const everyone = useRemote<AdminPublishedPath[]>(isAdmin ? fetchAllModeratablePathsForAdmin : null, []);
 
-  const editShared = (ownerId: string, path: CreatorPath) => {
-    const owner = shared.find((g) => g.owner?.id === ownerId)?.owner;
-    stashSet(
-      SHARED_PATH_STASH,
-      JSON.stringify({ id: path.id, ownerId, ownerName: owner?.displayName ?? '', path })
-    );
-    navigate(`/creators/paths/edit/${path.id}?shared=1`);
+  const nameOf = (path: CreatorPath) => pickText(path.title, lang) || t('Untitled path', 'مسار بلا عنوان');
+  const about = (path: CreatorPath) => {
+    const steps = count(path.steps.length, 'step', lang);
+    if (!path.exam?.enabled) return steps;
+    return path.certificate?.enabled
+      ? t(`${steps}, final exam and certificate`, `${steps}، واختبار نهائي وشهادة`)
+      : t(`${steps}, final exam`, `${steps}، واختبار نهائي`);
   };
 
-  const toggleSharedPublish = async (ownerId: string, path: CreatorPath) => {
-    const next = statusOf(path) === 'published' ? 'draft' : 'published';
-    await saveSharedItem(ownerId, 'paths', {
-      ...path,
-      status: next,
-      isPublished: next === 'published',
-      updatedAt: new Date().toISOString(),
+  const openForeign = (path: CreatorPath, ownerId: string, who: string, how: 'admin' | 'shared', publish = false) => {
+    const stash: SharedPathStash = { id: path.id, ownerId, ownerName: who, path };
+    stashSet(SHARED_PATH_STASH, JSON.stringify(stash));
+    navigate(`/creators/paths/edit/${path.id}?${how}=1${publish ? '&publish=1' : ''}`);
+  };
+
+  /* ── Mine ── */
+  const mine: ListRow[] = paths
+    .slice()
+    .sort(byNewest)
+    .map((path) => {
+      const status = statusOf(path);
+      const to = `/creators/paths/edit/${path.id}`;
+      return {
+        key: path.id,
+        title: nameOf(path),
+        subtitle: about(path),
+        words: `${path.title.en} ${path.title.ar} ${path.tags?.join(' ') ?? ''}`,
+        length: hours(path.estimatedHours, lang),
+        updatedAt: path.updatedAt,
+        status,
+        to,
+        actions: [
+          publishAction(status, lang, async () => {
+            const done = await switchPublished({
+              title: nameOf(path),
+              status,
+              checks: checksOfPath(path, lang, live),
+              save: (next) => savePath(withStatus(path, next)),
+              openEditor: () => navigate(`${to}?publish=1`),
+              lang,
+            });
+            if (done) changed();
+          }),
+          deleteAction(lang, async () => {
+            const ok = await confirmDelete({
+              title: t(`Delete "${nameOf(path)}"?`, `حذف «${nameOf(path)}»؟`),
+              message: t(
+                'This path will be permanently removed. The content in it stays where it is.',
+                'سيُحذف هذا المسار نهائيًا، ويبقى المحتوى الذي فيه كما هو.'
+              ),
+              lang,
+            });
+            if (!ok) return;
+            deletePath(path.id);
+            changed();
+          }),
+        ],
+      };
     });
-    setRefreshKey((k) => k + 1);
-  };
 
-  const deleteShared = async (ownerId: string, path: CreatorPath) => {
-    const ok = await confirmDialog({
-      title: lang === 'ar' ? 'حذف المسار؟' : 'Delete path?',
-      message:
-        lang === 'ar'
-          ? 'سيُحذف هذا المسار نهائيًا من محتوى مالكه.'
-          : "This path will be permanently removed from its owner's content.",
-      confirmLabel: t('studio.delete'),
+  /* ── Shared with me ── */
+  const sharedGroups: ListGroup[] = shared.data.map((share) => {
+    const who = ownerName(share.owner, lang);
+    const ownerId = share.owner?.id ?? '';
+    return {
+      key: share.grantId,
+      name: t(`From ${who}`, `من ${who}`),
+      meta: share.owner?.username ? `@${share.owner.username}` : undefined,
+      actions: [
+        leaveAction(lang, async () => {
+          if (await leaveShare(share, BUCKET_LABEL.paths[lang], lang)) shared.reload();
+        }),
+      ],
+      emptyText: t('Nothing in it yet.', 'لا يوجد شيء فيها بعد.'),
+      rows: share.items
+        .slice()
+        .sort(byNewest)
+        .map((path) => {
+          const status = statusOf(path);
+          return {
+            key: path.id,
+            title: nameOf(path),
+            subtitle: about(path),
+            length: hours(path.estimatedHours, lang),
+            updatedAt: path.updatedAt,
+            status,
+            open: () => openForeign(path, ownerId, who, 'shared'),
+            actions: [
+              publishAction(status, lang, async () => {
+                const done = await switchPublished({
+                  title: nameOf(path),
+                  status,
+                  checks: checksOfPath(path, lang, live),
+                  save: (next) => saveSharedItem(ownerId, 'paths', withStatus(path, next)),
+                  openEditor: () => openForeign(path, ownerId, who, 'shared', true),
+                  lang,
+                });
+                if (done) shared.reload();
+              }),
+              deleteAction(lang, async () => {
+                const ok = await confirmDelete({
+                  title: t(`Delete "${nameOf(path)}"?`, `حذف «${nameOf(path)}»؟`),
+                  message: t(`It will be permanently removed from ${who}'s content.`, `سيُحذف نهائيًا من محتوى ${who}.`),
+                  lang,
+                });
+                if (!ok) return;
+                try {
+                  await deleteSharedItem(ownerId, 'paths', path.id);
+                  shared.reload();
+                } catch (err) {
+                  await sayFailed(err, lang);
+                }
+              }),
+            ],
+          };
+        }),
+    };
+  });
+
+  /* ── Everyone (admins) ── */
+  const openPublished = (path: AdminPublishedPath, publish = false) => {
+    if (path._ownerId === user?._id) navigate(`/creators/paths/edit/${path.id}${publish ? '?publish=1' : ''}`);
+    else openForeign(withoutOwner(path), path._ownerId, path._ownerName, 'admin', publish);
+  };
+  const everyoneRows: ListRow[] = everyone.data
+    .map((path) => ({ path, status: statusOf(path), updatedAt: path.updatedAt }))
+    .sort((a, b) => pendingFirst(a, b) || byNewest(a, b))
+    .map(({ path, status }) => {
+      const own = path._ownerId === user?._id;
+      return {
+        key: `${path._ownerId}-${path.id}`,
+        title: nameOf(path),
+        subtitle: own ? t('By you', 'بقلمك') : t(`By ${path._ownerName}`, `بقلم ${path._ownerName}`),
+        length: hours(path.estimatedHours, lang),
+        updatedAt: path.updatedAt,
+        status,
+        open: () => openPublished(path),
+        actions: [
+          publishAction(status, lang, async () => {
+            const done = await switchAnyone({
+              mine: own,
+              author: path._ownerName,
+              title: nameOf(path),
+              status,
+              checks: checksOfPath(path, lang, live),
+              save: (next) => {
+                const saved = withStatus(withoutOwner(path), next);
+                if (own) savePath(saved);
+                else return saveItemAsAdmin(path._ownerId, 'paths', saved);
+              },
+              openEditor: () => openPublished(path, true),
+              lang,
+            });
+            if (!done) return;
+            changed();
+            everyone.reload();
+          }),
+        ],
+      };
     });
-    if (!ok) return;
-    await deleteSharedItem(ownerId, 'paths', path.id);
-    setRefreshKey((k) => k + 1);
-  };
 
-  const handleDelete = async (id: string) => {
-    if (
-      await confirmDialog({
-        title: lang === 'ar' ? 'حذف المسار؟' : 'Delete path?',
-        message:
-          lang === 'ar'
-            ? 'سيُحذف هذا المسار التعليمي نهائيًا. المحتوى الذي يرتبط به لن يتأثّر.'
-            : 'This learning path will be permanently removed. The content it links to is not affected.',
-        confirmLabel: t('studio.delete'),
-      })
-    ) {
-      deletePath(id);
-      setRefreshKey((k) => k + 1);
-    }
-  };
-
-  const handleTogglePublish = (path: any) => {
-    const next = statusOf(path) === 'published' ? 'draft' : 'published';
-    savePath({ ...path, status: next, isPublished: next === 'published' });
-    setRefreshKey((k) => k + 1);
-  };
+  const scopes: ListScope[] = [
+    {
+      id: 'mine',
+      groups: mine.length
+        ? [{ key: 'all', rows: mine, add: canCreate ? { label: t('Add a path', 'أضف مسارًا'), to: type.newRoute } : undefined }]
+        : [],
+      empty: {
+        title: t("You haven't made a path yet", 'لم تنشئ مسارًا بعد'),
+        text: t(
+          'A path puts published content in the order it should be learned. It can end in an exam and a certificate.',
+          'يرتّب المسار المحتوى المنشور بالترتيب الذي ينبغي تعلمه، ويمكن أن ينتهي باختبار وشهادة.'
+        ),
+        action: canCreate ? (
+          <Link to={type.newRoute} className={btnPrimary}>
+            {t('Plan one', 'ابدأ مسارًا')}
+          </Link>
+        ) : undefined,
+      },
+    },
+    {
+      id: 'shared',
+      groups: sharedGroups,
+      state: shared.state,
+      retry: shared.reload,
+      note: sharedGroups.length
+        ? t(
+            "You have the owner's rights here: edit, publish and delete. The original author stays on the content.",
+            'لديك هنا صلاحيات المالك: التعديل والنشر والحذف. يبقى اسم المؤلف الأصلي على المحتوى.'
+          )
+        : undefined,
+      empty: { title: t('Nobody has shared their paths with you yet', 'لم يشارك أحد مساراته معك بعد') },
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: 'everyone' as const,
+            groups: everyoneRows.length ? [{ key: 'all', rows: everyoneRows }] : [],
+            state: everyone.state,
+            retry: everyone.reload,
+            note: t(
+              "Everything that is live or sent for review, whoever made it. Editing keeps the author's name on it. Drafts stay private to their author.",
+              'كل ما هو منشور أو مُرسل للمراجعة، مهما كان مؤلفه. يبقى اسم المؤلف عند التعديل، وتبقى المسودات خاصة بأصحابها.'
+            ),
+            empty: { title: t('Nothing is published or in review yet', 'لا يوجد شيء منشور أو قيد المراجعة بعد') },
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <CreatorLayout
-      title={lang === 'ar' ? 'مسارات التعلم' : 'Learning Paths'}
-      backTo="/creators"
-      backLabel={t('studio.contentStudio')}
-    >
-      <div key={refreshKey} className="space-y-6">
-        <div className="flex justify-between items-start gap-4">
-          <p className="text-sm text-[#9aa5bf] max-w-lg">
-            {lang === 'ar'
-              ? 'رتّب الوحدات والدروس والتحديات الموجودة في منهج موجّه. المسارات المنشورة تظهر في صفحة المسارات لجميع الطلاب.'
-              : 'Sequence existing modules, lessons, and challenges into a guided curriculum. Published paths appear on the Paths page for all students.'}
-          </p>
-          {canCreate && (
-            <div className="flex items-center gap-2">
-              <ShareTab
-                bucket="paths"
-                label={BUCKET_LABEL.paths[lang]}
-                onChange={() => setRefreshKey((k) => k + 1)}
-              />
-              <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => navigate('/creators/paths/new')}>
-                {t('studio.newPath')}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-3">
-          <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-            {t('studio.yourPaths')} {paths.length > 0 && `(${paths.length})`}
-          </h2>
-
-          {paths.length === 0 ? (
-            <EnhancedCard padding="xl" className="text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#121a2a] border border-[#263248] flex items-center justify-center mx-auto mb-4">
-                <Route size={24} className="text-[#a78bfa]" />
-              </div>
-              <p className="text-sm text-[#8592ad] mb-4 max-w-sm mx-auto">
-                {lang === 'ar'
-                  ? 'لا توجد مسارات بعد. اجمع أفضل محتواك في مسار يركّز على المهنة.'
-                  : 'No paths yet. Bundle your best content into a career-focused track.'}
-              </p>
-              {canCreate && (
-                <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => navigate('/creators/paths/new')}>
-                  {lang === 'ar' ? 'أنشئ أول مسار لك' : 'Create your first path'}
-                </Button>
-              )}
-            </EnhancedCard>
-          ) : (
-            paths.map((path) => (
-              <EnhancedCard key={path.id} padding="none" hoverable className="overflow-hidden group">
-                <div className="h-1" style={{ backgroundColor: path.color }} />
-                <div className="flex items-center gap-4 px-5 py-4">
-                  {path.coverImage ? (
-                    <div
-                      className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 border"
-                      style={{ borderColor: `${path.color}30` }}
-                    >
-                      <img src={coverImageSrc(path.coverImage)} alt="" className="w-full h-full object-cover" />
-                    </div>
-                  ) : (
-                    <div
-                      className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ backgroundColor: `${path.color}15`, border: `1px solid ${path.color}30` }}
-                    >
-                      <Route size={16} style={{ color: path.color }} />
-                    </div>
-                  )}
-
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                      {path.title.en || t('studio.untitled')}
-                    </h3>
-                    <p className="text-xs text-[#8592ad] truncate mt-0.5">
-                      {path.description.en || t('studio.noDescription')}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-shrink-0" dir="ltr">
-                    <span className="hidden md:flex text-[10px] font-medium text-[#7c8aa6] items-center gap-1">
-                      <User size={10} /> {authorOf(path)}
-                    </span>
-                    <span className="hidden sm:flex text-[10px] text-[#7c8aa6] items-center gap-1">
-                      <ListChecks size={10} /> {path.steps.length} {t('studio.stepsLabel')}
-                    </span>
-                    <span className="hidden sm:flex text-[10px] text-[#7c8aa6] items-center gap-1">
-                      <Clock size={10} /> {path.estimatedHours}h
-                    </span>
-                    <DifficultyBadge difficulty={path.difficulty} />
-                    <StatusBadge status={statusOf(path)} />
-
-                    <button
-                      onClick={() => handleTogglePublish(path)}
-                      title={statusOf(path) === 'published' ? t('studio.unpublish') : t('studio.publish')}
-                      className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#00a859] hover:bg-[#00a859]/10 transition-all"
-                    >
-                      {statusOf(path) === 'published' ? <EyeOff size={13} /> : <Eye size={13} />}
-                    </button>
-                    <button
-                      onClick={() => navigate(`/creators/paths/edit/${path.id}`)}
-                      className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#60a5fa] hover:bg-[#60a5fa]/10 transition-all"
-                    >
-                      <Edit3 size={13} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(path.id)}
-                      className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-red-400 hover:bg-red-500/10 transition-all"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              </EnhancedCard>
-            ))
-          )}
-        </div>
-
-        <SharedWithMe
-          groups={shared}
-          label={BUCKET_LABEL.paths[lang]}
-          title={(p) => p.title.en || t('studio.untitled')}
-          subtitle={(p) => p.description.en || t('studio.noDescription')}
-          accent={(p) => p.color}
-          meta={(p) => <DifficultyBadge difficulty={p.difficulty} />}
-          onEdit={editShared}
-          onTogglePublish={toggleSharedPublish}
-          onDelete={deleteShared}
-          onChange={() => setRefreshKey((k) => k + 1)}
-        />
-      </div>
-    </CreatorLayout>
+    <StudioList
+      type={type}
+      scopes={scopes}
+      controls={canCreate && <ShareTab bucket="paths" label={BUCKET_LABEL.paths[lang]} onChange={shared.reload} />}
+      primary={canCreate ? { label: type.create[lang], to: type.newRoute } : undefined}
+    />
   );
 };
 

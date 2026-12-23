@@ -80,14 +80,14 @@ const LabFileUploader: React.FC<LabFileUploaderProps> = ({ value, onChange, maxF
               key={file.id}
               className="group flex items-center gap-3 rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2.5"
             >
-              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-[#263248] bg-[#0d1420] text-[10px] font-bold uppercase text-[#60a5fa]">
+              <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md border border-[#263248] bg-[#0d1420] text-[12px] font-bold uppercase text-[#60a5fa]">
                 {file.kind || (isArabic ? 'ملف' : 'file')}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs font-semibold text-[#d2d7e3]">
                   {file.name}
                 </span>
-                <span className="block text-[10px] text-[#7c8aa6]" dir="ltr">
+                <span className="block text-[12px] text-[#7c8aa6]" dir="ltr">
                   {formatBytes(file.bytes)}
                 </span>
               </span>
@@ -116,14 +116,14 @@ const LabFileUploader: React.FC<LabFileUploaderProps> = ({ value, onChange, maxF
         </button>
       )}
 
-      <p className="mt-1.5 text-[11px] text-[#8592ad]">
+      <p className="mt-1.5 text-[12px] text-[#8592ad]">
         {isArabic
           ? `الحد الأقصى لكل ملف ${formatBytes(LAB_FILE_MAX_BYTES)}. ينزّل الطلاب هذه الملفات ولا تُفتح داخل الصفحة. أضف صورة الآلة الافتراضية كرابط خارجي.`
           : `Up to ${formatBytes(LAB_FILE_MAX_BYTES)} each. Students download these, they never open in the page. Host a VM image somewhere else and add it as a link.`}
       </p>
 
       {error && (
-        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-[11px] text-red-400">
+        <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-[12px] text-red-400">
           <AlertTriangle size={11} className="mt-0.5 flex-shrink-0" /> {error}
         </p>
       )}

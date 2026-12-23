@@ -2,25 +2,29 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, AlertTriangle, Trash2, Layers, Code2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { coverImageSrc, isSvgCover } from '../../data/fundamentalsData';
+import { labelCls, useTr } from './module-editor/fields';
+import { btnQuiet, btnSecond } from './studio/ui';
 
 interface CoverImageUploaderProps {
   value: string;
   onChange: (cover: string) => void;
   /** Accent color used for the empty-state preview tint. */
   accent?: string;
-  /** Field label (defaults to "Cover Image"). */
+  /** Field label (defaults to "Cover"). */
   label?: string;
   /** Where the cover appears, e.g. "module tile" (used in the helper line). */
   shownOn?: string;
 }
 
+type Tr = (en: string, ar: string) => string;
+
 /** Validate pasted/uploaded SVG markup (rendered sandboxed, but keep it sane). */
-function validateSvg(svg: string): string | null {
+function validateSvg(svg: string, tr: Tr): string | null {
   if (!svg.startsWith('<svg') || !svg.includes('</svg>')) {
-    return 'That doesn’t look like valid SVG markup (must start with <svg> and close).';
+    return tr("That isn't SVG. It starts with <svg and ends with </svg>.", 'هذه ليست شيفرة SVG. تبدأ بـ <svg وتنتهي بـ </svg>.');
   }
   if (svg.length > 200_000) {
-    return 'SVG is too large (max ~200 KB). Simplify it or upload a smaller file.';
+    return tr('This SVG is over 200 KB. Simplify it or use a smaller one.', 'حجم ملف SVG يتجاوز 200 كيلوبايت. بسّطه أو استخدم ملفًا أصغر.');
   }
   return null;
 }
@@ -36,9 +40,10 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
   value,
   onChange,
   accent = '#34d399',
-  label = 'Cover Image',
-  shownOn = 'the module tile',
+  label,
+  shownOn,
 }) => {
+  const tr = useTr();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +66,7 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
         onChange('');
         return;
       }
-      const err = validateSvg(svg);
+      const err = validateSvg(svg, tr);
       if (err) {
         setError(err); // keep the draft visible, don't push invalid markup up
         return;
@@ -69,7 +74,7 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
       setError(null);
       onChange(svg);
     },
-    [onChange]
+    [onChange, tr]
   );
 
   const handleFile = useCallback(
@@ -83,7 +88,7 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
           setShowPaste(true);
           commitSvg(text);
         } catch {
-          setError('Could not read that file.');
+          setError(tr("That file couldn't be read.", 'تعذّرت قراءة الملف.'));
         }
         return;
       }
@@ -96,12 +101,12 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
         setShowPaste(false);
         onChange(url);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Image upload failed');
+        setError(err instanceof Error ? err.message : tr("The image couldn't be uploaded.", 'تعذّر رفع الصورة.'));
       } finally {
         setUploading(false);
       }
     },
-    [commitSvg, onChange]
+    [commitSvg, onChange, tr]
   );
 
   const remove = () => {
@@ -113,61 +118,63 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
 
   return (
     <div>
-      <label className="block text-xs font-semibold text-[#9aa5bf] mb-1.5">{label}</label>
-      <div className="flex items-stretch gap-3">
+      <p className={`${labelCls} mb-1.5`}>{label ?? tr('Cover', 'الغلاف')}</p>
+      <div className="flex flex-wrap items-center gap-4">
         {/* Square preview — matches the module tile */}
         <div
-          className="relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-lg border border-[#263248]"
+          className="relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-xl border border-[#263248]"
           style={value ? undefined : { background: `linear-gradient(150deg, ${accent}33 0%, #0d1117 70%)` }}
         >
           {value ? (
-            <img src={coverImageSrc(value)} alt="Cover preview" className="h-full w-full object-cover" />
+            <img src={coverImageSrc(value)} alt={tr('The cover', 'الغلاف')} className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
               <Layers size={22} style={{ color: accent }} className="opacity-50" />
             </div>
           )}
           {isSvg && (
-            <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-[#9fef00] backdrop-blur-sm">
+            <span className="absolute bottom-1 end-1 rounded bg-black/60 px-1.5 py-0.5 text-[12px] font-bold text-[#9fef00] backdrop-blur-sm">
               SVG
             </span>
           )}
         </div>
 
-        <div className="flex flex-col justify-center gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col justify-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2 text-xs font-semibold text-[#d2d7e3] hover:border-[#00a859]/50 transition-colors disabled:opacity-50"
+              className={btnSecond}
             >
-              {uploading ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
-              {uploading ? 'Uploading…' : value ? 'Replace' : 'Upload image / SVG'}
+              {uploading ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <ImagePlus size={15} aria-hidden />}
+              {uploading ? tr('Uploading', 'جارٍ الرفع') : value ? tr('Replace', 'استبدال') : tr('Upload a cover', 'رفع غلاف')}
             </button>
             <button
               type="button"
               onClick={() => setShowPaste((s) => !s)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2 text-xs font-semibold text-[#9aa5bf] hover:text-[#d2d7e3] transition-colors"
+              aria-expanded={showPaste}
+              className={btnQuiet}
             >
-              <Code2 size={13} /> Paste SVG
+              <Code2 size={15} aria-hidden /> {tr('Paste SVG', 'لصق SVG')}
             </button>
             {value && !uploading && (
               <button
                 type="button"
                 onClick={remove}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2 text-xs font-semibold text-[#9aa5bf] hover:text-red-400 hover:border-red-400/40 transition-colors"
+                className={`${btnQuiet} hover:!text-[#ff9a9a]`}
               >
-                <Trash2 size={13} /> Remove
+                <Trash2 size={15} aria-hidden /> {tr('Remove', 'إزالة')}
               </button>
             )}
           </div>
-          <p className="text-[11px] text-[#8592ad]">
-            PNG, JPEG, WebP, GIF (max 2 MB) or SVG (max ~200 KB) · shown on {shownOn}
+          <p className="text-[13px] leading-relaxed text-[#8592ad]">
+            {tr('PNG, JPEG, WebP or GIF up to 2 MB, or SVG up to 200 KB.', 'PNG أو JPEG أو WebP أو GIF حتى 2 ميغابايت، أو SVG حتى 200 كيلوبايت.')}
+            {shownOn && ` ${tr(`Shown on ${shownOn}.`, `يظهر على ${shownOn}.`)}`}
           </p>
           {error && (
-            <p role="alert" className="flex items-center gap-1.5 text-[11px] text-red-400">
-              <AlertTriangle size={11} /> {error}
+            <p role="alert" className="flex items-center gap-1.5 text-[13px] text-red-400">
+              <AlertTriangle size={14} aria-hidden className="flex-shrink-0" /> {error}
             </p>
           )}
         </div>
@@ -177,7 +184,8 @@ const CoverImageUploader: React.FC<CoverImageUploaderProps> = ({
         <textarea
           value={draft}
           onChange={(e) => commitSvg(e.target.value)}
-          placeholder="<svg viewBox='0 0 800 800' ...>…</svg>"
+          aria-label={tr('SVG code', 'شيفرة SVG')}
+          placeholder="<svg viewBox='0 0 800 800'>...</svg>"
           rows={4}
           spellCheck={false}
           className="mt-3 w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-xs text-[#d2d7e3] font-mono focus:outline-none focus:border-[#00a859]/50 transition-colors"

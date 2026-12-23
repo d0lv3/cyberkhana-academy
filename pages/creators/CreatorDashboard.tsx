@@ -1,485 +1,388 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Wifi,
-  Code,
-  Monitor,
-  Plus,
-  ChevronDown,
-  FileText,
-  CheckCircle2,
-  Clock4,
-  FileEdit,
-  Layers,
-  Search,
-  ArrowUpRight,
-  Sparkles,
-  PenTool,
-  Route,
-  Box,
-  MessageSquare,
-  ListOrdered,
-} from 'lucide-react';
-import EnhancedCard from '../../components/ui/EnhancedCard';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronDown, Inbox, Pencil, Plus, Search } from 'lucide-react';
 import StatusBadge from '../../components/creators/StatusBadge';
-import FeedbackSummaryBand from '../../components/creators/FeedbackSummaryBand';
+import CheckLines from '../../components/creators/studio/CheckLines';
+import { blockers } from '../../components/creators/studio/checks';
+import { capital, timeAgo } from '../../components/creators/studio/format';
+import { ownItems, type OwnItem } from '../../components/creators/studio/ownItems';
+import { STUDIO_TYPES, studioType, type StudioTypeId } from '../../components/creators/studio/studioTypes';
+import { btnPrimary, btnSecond, cardCls, controlCls, Menu, Segments, type MenuAction } from '../../components/creators/studio/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLang } from '../../contexts/LangContext';
-import { hasPerm, type CreatorPermission } from '../../services/permissions';
-import {
-  getStudioStats,
-  getAllCreatorContent,
-} from '../../services/creatorDataService';
-import type { ContentStatus, StudioContentItem } from '../../services/creatorTypes';
+import { useSyncStatus } from '../../hooks/useSyncStatus';
+import { CONTENT_EVENT } from '../../services/contentEvents';
+import { fetchReviewQueue, type ReviewQueue } from '../../services/creatorDataService';
+import type { ContentStatus } from '../../services/creatorTypes';
+import { heldEdits, loadHeldEdits, subscribeHeldEdits } from '../../services/heldEdits';
+import { hasPerm } from '../../services/permissions';
 
-type Lang = 'en' | 'ar';
+/** Rows shown before the rest are asked for. */
+const FIRST_ROWS = 20;
+/** More than this and "Needs you" stops being a short list. */
+const MAX_NEEDS = 5;
 
-/* ── Relative time ── */
-function timeAgo(iso: string, lang: Lang): string {
-  if (!iso) return '-';
-  const ar = lang === 'ar';
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return ar ? 'الآن' : 'just now';
-  if (mins < 60) return ar ? `منذ ${mins} د` : `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return ar ? `منذ ${hrs} س` : `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return ar ? `منذ ${days} ي` : `${days}d ago`;
-  return new Date(iso).toLocaleDateString(ar ? 'ar' : 'en-US');
+interface Need {
+  key: string;
+  icon: React.ElementType;
+  color: string;
+  title: string;
+  why: string;
+  to: string;
 }
 
-type FilterKey = 'all' | ContentStatus;
-
+/** Studio home: what I was writing, what is waiting on me, and all of it. */
 const CreatorDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t, lang } = useLang();
+  const { lang } = useLang();
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  const isAdmin = user?.role === 'admin';
 
-  const stats = useMemo(() => getStudioStats(), []);
-  const allContent = useMemo(() => getAllCreatorContent(), []);
-
-  const [filter, setFilter] = useState<FilterKey>('all');
-  const [query, setQuery] = useState('');
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
-  const createMenuRef = useRef<HTMLDivElement>(null);
-
-  // Close the create menu on outside click / Escape.
+  /* Content arrives after the page does on a new device, and changes under it
+     while another tab saves. */
+  const { revision, loading } = useSyncStatus();
+  const [edits, setEdits] = useState(0);
   useEffect(() => {
-    if (!createMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
-        setCreateMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCreateMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKey);
+    const again = () => setEdits((n) => n + 1);
+    window.addEventListener(CONTENT_EVENT, again);
+    return () => window.removeEventListener(CONTENT_EVENT, again);
+  }, []);
+  useEffect(() => {
+    void loadHeldEdits();
+  }, [user?._id]);
+  const held = useSyncExternalStore(subscribeHeldEdits, heldEdits);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const items = useMemo(() => ownItems(lang), [lang, revision, loading, edits]);
+  /* Only while they still fit what is published. Once that has moved on they
+     are dropped, the next time the item is opened. */
+  const unpublished = useMemo(() => {
+    const bases = new Map(held.map((h) => [h.key, h.base]));
+    return new Set(items.filter((i) => i.status === 'published' && bases.get(i.key) === i.base).map((i) => i.key));
+  }, [held, items]);
+
+  /* What others have sent for review, for an admin to look at. */
+  const [queue, setQueue] = useState<ReviewQueue>({});
+  useEffect(() => {
+    if (!isAdmin || !user?._id) return;
+    let gone = false;
+    fetchReviewQueue(user._id)
+      .then((next) => !gone && setQueue(next))
+      .catch(() => undefined);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
+      gone = true;
     };
-  }, [createMenuOpen]);
+  }, [isAdmin, user?._id]);
 
-  const filtered = useMemo(() => {
-    return allContent
-      .filter((c) => (filter === 'all' ? true : c.status === filter))
-      .filter((c) =>
-        query.trim() === ''
-          ? true
-          : `${c.title} ${c.subtitle ?? ''} ${c.kindLabel}`
-              .toLowerCase()
-              .includes(query.toLowerCase())
-      )
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-  }, [allContent, filter, query]);
+  /* ── Pick up where you left off ── */
+  const current: OwnItem | undefined =
+    items.find((i) => i.status !== 'published' || unpublished.has(i.key)) ?? items[0];
+  const currentChecks = current?.checks() ?? [];
+  const currentHeld = !!current && unpublished.has(current.key);
 
-  const creatorName = user?.displayName || 'Creator';
-  const roleLabel = user?.role === 'admin' ? t('studio.adminRole') : t('studio.creatorRole');
+  /* ── Needs you ──
+   * What is wrong, or finished and waiting for a decision. A draft that is
+   * simply unfinished is not news to the person writing it. */
+  const needs = useMemo<Need[]>(() => {
+    const list: (Need & { rank: number })[] = [];
+    for (const id of Object.keys(queue) as StudioTypeId[]) {
+      const n = queue[id] ?? 0;
+      if (!n) continue;
+      const type = studioType(id);
+      list.push({
+        rank: 3,
+        key: `review-${id}`,
+        icon: Inbox,
+        color: type.color,
+        title: type.title[lang],
+        why: t(`${n} sent for review`, `بانتظار المراجعة: ${n}`),
+        to: `${type.route}?from=everyone&status=in_review`,
+      });
+    }
+    for (const item of items) {
+      const say = (rank: number, why: string, to = item.to) =>
+        list.push({ rank, key: item.key, icon: item.icon, color: item.color, title: item.title, why, to });
+      if (unpublished.has(item.key)) {
+        say(1, t("You have changes that aren't live yet", 'لديك تغييرات لم تُنشر بعد'));
+        continue;
+      }
+      const checks = item.checks();
+      const stops = blockers(checks);
+      const failing = checks.find((c) => c.id === 'solution' && !c.ok && c.failed);
+      if (failing) say(2, failing.text);
+      else if (item.status !== 'draft' && stops.length) say(4, stops[0].text);
+      else if (item.status !== 'draft' && checks.some((c) => (c.id === 'hidden' || c.id === 'waiting') && !c.ok)) {
+        say(5, checks.find((c) => (c.id === 'hidden' || c.id === 'waiting') && !c.ok)!.text);
+      } else if (item.status === 'draft' && !stops.length && item.key !== current?.key) {
+        say(6, t('Ready to publish', 'جاهز للنشر'), `${item.to}?publish=1`);
+      }
+    }
+    return list.sort((a, b) => a.rank - b.rank);
+  }, [items, unpublished, queue, lang, current?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ── Pipeline tiles ── */
-  const pipeline: {
-    key: FilterKey;
-    label: string;
-    value: number;
-    icon: React.ElementType;
-    color: string;
-  }[] = [
-    { key: 'all', label: t('studio.total'), value: stats.total, icon: Layers, color: '#9fef00' },
-    { key: 'published', label: t('studio.published'), value: stats.byStatus.published, icon: CheckCircle2, color: '#00a859' },
-    { key: 'in_review', label: t('studio.inReview'), value: stats.byStatus.in_review, icon: Clock4, color: '#f3a43a' },
-    { key: 'draft', label: t('studio.drafts'), value: stats.byStatus.draft, icon: FileEdit, color: '#6e7a94' },
-  ];
+  /* ── Your content ── */
+  const [status, setStatus] = useState<'all' | ContentStatus>('all');
+  const [type, setType] = useState<'all' | StudioTypeId>('all');
+  const [query, setQuery] = useState('');
+  const [everything, setEverything] = useState(false);
+  const words = query.trim().toLowerCase();
+  const typed = items.filter(
+    (i) => (type === 'all' || i.type === type) && (!words || `${i.title} ${i.about} ${i.kindName} ${i.words}`.toLowerCase().includes(words))
+  );
+  const rows = typed.filter((i) => status === 'all' || i.status === status);
+  const shown = everything || rows.length <= FIRST_ROWS + 3 ? rows : rows.slice(0, FIRST_ROWS);
+  const having = (s: ContentStatus) => typed.filter((i) => i.status === s).length;
+  const typesHere = STUDIO_TYPES.filter((x) => items.some((i) => i.type === x.id));
 
-  /* ── Content type create cards ── */
-  const contentTypes = [
-    {
-      icon: Wifi,
-      title: lang === 'ar' ? 'درس شبكات' : 'Networking Lesson',
-      description:
-        lang === 'ar'
-          ? 'شرح بصيغة ماركداون مقترن بمحاكاة تفاعلية لتدفق الحزم.'
-          : 'Markdown explainer paired with an interactive packet-flow simulation.',
-      color: '#60a5fa',
-      manageRoute: '/creators/networking',
-      newRoute: '/creators/networking/new',
-      count: stats.byKind.networking,
-      perm: 'networking' as CreatorPermission,
-    },
-    {
-      icon: Code,
-      title: lang === 'ar' ? 'محتوى برمجي' : 'Programming Content',
-      description:
-        lang === 'ar'
-          ? 'دروس وتحديات برمجية مُقيّمة، يعمل كودها داخل المتصفح.'
-          : 'Lessons and graded coding challenges whose code runs in the browser.',
-      color: '#9fef00',
-      manageRoute: '/creators/programming',
-      newRoute: '/creators/programming',
-      count: stats.byKind.programming,
-      perm: 'programming' as CreatorPermission,
-    },
-    {
-      icon: Box,
-      title: lang === 'ar' ? 'وحدة' : 'Module',
-      description:
-        lang === 'ar'
-          ? 'وحدة مستقلة مقسّمة إلى أقسام لمركز الوحدات، ماركداون مقسّم إلى فصول.'
-          : 'A standalone, section-divided module for the Modules hub, markdown split into chapters.',
-      color: '#34d399',
-      manageRoute: '/creators/modules',
-      newRoute: '/creators/modules/new',
-      count: stats.byKind.modules,
-      perm: 'modules' as CreatorPermission,
-    },
-    {
-      icon: Monitor,
-      title: lang === 'ar' ? 'وحدة نظام تشغيل' : 'OS Module',
-      description:
-        lang === 'ar'
-          ? 'وحدة مقسّمة إلى أقسام تظهر في أساسيات أنظمة التشغيل (واختياريًا مركز الوحدات).'
-          : 'Section-divided module that surfaces in OS Fundamentals (and optionally the Modules hub).',
-      color: '#f3a43a',
-      manageRoute: '/creators/os-modules',
-      newRoute: '/creators/os-modules/new',
-      count: stats.byKind.os,
-      perm: 'os-modules' as CreatorPermission,
-    },
-    {
-      icon: Route,
-      title: lang === 'ar' ? 'مسار تعليمي' : 'Learning Path',
-      description:
-        lang === 'ar'
-          ? 'رتّب الوحدات والدروس في منهج موجّه يركّز على المسار المهني.'
-          : 'Sequence modules and lessons into a guided, career-focused curriculum.',
-      color: '#a78bfa',
-      manageRoute: '/creators/paths',
-      newRoute: '/creators/paths/new',
-      count: stats.byKind.paths,
-      perm: 'paths' as CreatorPermission,
-    },
-  ];
+  const creatable = STUDIO_TYPES.filter((x) => hasPerm(user, x.permission));
+  const createActions: MenuAction[] = creatable.map((x) => ({
+    id: x.id,
+    label: x.one[lang],
+    icon: x.icon,
+    iconColor: x.color,
+    run: () => navigate(x.newRoute),
+  }));
 
-  /** Types this creator may author (admin-granted). The create menu only
-   * offers these; Manage cards stay visible for existing content. */
-  const creatableTypes = contentTypes.filter((type) => hasPerm(user, type.perm));
-
-  const TYPE_ICON: Record<StudioContentItem['kind'], React.ElementType> = {
-    networking: Wifi,
-    'networking-unit': ListOrdered,
-    'programming-concept': Code,
-    'programming-module': Code,
-    'os-module': Monitor,
-    module: Box,
-    path: Route,
-  };
+  const createButton = (align: 'start' | 'end') => (
+    <Menu
+      actions={createActions}
+      width={264}
+      align={align}
+      trigger={({ open: _open, ...props }) => (
+        <button type="button" {...props} className={btnPrimary}>
+          <Plus size={17} aria-hidden /> {t('Create', 'إنشاء')} <ChevronDown size={15} aria-hidden />
+        </button>
+      )}
+    />
+  );
 
   return (
-    <div className="space-y-8">
-      {/* ─── Identity header ─── */}
-      <EnhancedCard padding="none" glowColor="green" className="relative">
-        <div className="relative px-6 py-6 sm:px-8 sm:py-7">
-          {/* Decorative gradient (clipped to the card's rounded top corners) */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-2xl">
-            <div
-              className="absolute inset-0 opacity-[0.07]"
-              style={{
-                background:
-                  'radial-gradient(600px circle at 12% -20%, #00a859, transparent 45%), radial-gradient(500px circle at 90% 120%, #9fef00, transparent 40%)',
-              }}
-            />
-          </div>
-          <div className="relative flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-5 justify-between min-w-0">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-[#0e1522] border border-[#263248] flex items-center justify-center flex-shrink-0">
-                <span className="text-2xl font-black text-[#9fef00]">
-                  {creatorName.charAt(0).toUpperCase()}
-                </span>
+    <div className="space-y-9">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold leading-tight text-[#f3f6ff] sm:text-[28px]">{t('Content Studio', 'استوديو المحتوى')}</h1>
+          <p className="mt-1 text-sm text-[#9aa5bf]">
+            {t('Everything you are writing, and what each piece still needs.', 'كل ما تكتبه، وما ينقص كل عنصر منه.')}
+          </p>
+        </div>
+        {creatable.length > 0 && items.length > 0 && createButton('end')}
+      </header>
+
+      {!items.length ? (
+        <section className={`${cardCls} px-6 py-12 text-center`}>
+          {loading ? (
+            <p role="status" className="text-sm text-[#9aa5bf]">
+              {t('Loading your content', 'جارٍ تحميل محتواك')}
+            </p>
+          ) : creatable.length ? (
+            <>
+              <h2 className="text-lg font-semibold text-[#f3f6ff]">{t('What will you write first?', 'ماذا ستكتب أولًا؟')}</h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[#9aa5bf]">
+                {t(
+                  'It saves itself as a draft while you write. Learners see nothing until you publish it.',
+                  'يُحفظ تلقائيًا كمسودة أثناء الكتابة، ولا يرى المتعلمون شيئًا حتى تنشره.'
+                )}
+              </p>
+              <div className="mx-auto mt-6 flex max-w-3xl flex-wrap justify-center gap-2.5">
+                {creatable.map((x) => (
+                  <Link key={x.id} to={x.newRoute} className={`${btnSecond} min-w-[220px] !justify-start max-sm:w-full`}>
+                    <x.icon size={18} aria-hidden style={{ color: x.color }} /> {x.one[lang]}
+                  </Link>
+                ))}
               </div>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#00a859]/10 border border-[#00a859]/25 text-[#00a859]">
-                    <PenTool size={10} /> {roleLabel}
-                  </span>
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-black text-[#f3f6ff] leading-tight">
-                  {t('studio.contentStudio')}
-                </h1>
-                <p className="text-sm text-[#9aa5bf] mt-0.5">
-                  {t('studio.welcomeBack')}{t('punct.comma')} {creatorName}{t('punct.comma')}{' '}
-                  {t('studio.welcomeLine')}
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-semibold text-[#f3f6ff]">{t('Nothing to write yet', 'لا شيء لتكتبه بعد')}</h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-[#9aa5bf]">
+                {t(
+                  "An admin hasn't chosen what you can create yet. Content that others share with you still opens from the menu.",
+                  'لم يحدّد المشرف ما يمكنك إنشاؤه بعد. يمكنك فتح ما يشاركه الآخرون معك من القائمة.'
+                )}
+              </p>
+            </>
+          )}
+        </section>
+      ) : null}
+
+      {(current || needs.length > 0) && (
+        <section className="flex flex-wrap gap-4">
+          {current && (
+            <div className={`${cardCls} flex min-w-0 flex-[3_1_440px] flex-col gap-5 p-5 max-sm:basis-full sm:p-6`}>
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium text-[#9aa5bf]">{t('Pick up where you left off', 'تابع من حيث توقفت')}</p>
+                <h2 className="mt-1.5 break-words text-[22px] font-semibold leading-snug text-[#f3f6ff]">
+                  <bdi>{current.title}</bdi>
+                </h2>
+                <p className="mt-1.5 text-[13px] text-[#9aa5bf]">
+                  <bdi>{[current.kindName, current.place].filter(Boolean).join(t(', ', '، '))}</bdi>
+                  {current.updatedAt && <>. {t(`Edited ${timeAgo(current.updatedAt, lang)}.`, `آخر تعديل ${timeAgo(current.updatedAt, lang)}.`)}</>}
                 </p>
               </div>
+              <div>
+                <p className="mb-2 text-[13px] font-semibold text-[#d2d7e3]">
+                  {currentHeld
+                    ? t('Before you update it', 'قبل التحديث')
+                    : current.status === 'published'
+                      ? t('Learners see this now', 'يراه المتعلمون الآن')
+                      : t('Before you publish', 'قبل النشر')}
+                </p>
+                {currentHeld ? (
+                  <p className="text-sm leading-6 text-[#e5e9f0]">
+                    {t(
+                      "You changed it since it was published, and learners don't see the changes yet.",
+                      'عدّلته بعد نشره، ولا يرى المتعلمون التعديلات بعد.'
+                    )}
+                  </p>
+                ) : (
+                  <CheckLines checks={currentChecks} />
+                )}
+              </div>
+              <div className="mt-auto">
+                <Link to={current.to} className={btnPrimary}>
+                  <Pencil size={15} aria-hidden /> {current.status === 'published' ? t('Open it', 'افتحه') : t('Continue writing', 'تابع الكتابة')}
+                </Link>
+              </div>
             </div>
-
-            <div className="relative flex-shrink-0" ref={createMenuRef}>
-              <button
-                onClick={() => setCreateMenuOpen((o) => !o)}
-                aria-haspopup="menu"
-                aria-expanded={createMenuOpen}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-[#0d1117] bg-[#00a859] hover:bg-[#00934e] transition-colors"
+          )}
+          <div className={`${cardCls} flex min-w-0 flex-[2_1_320px] flex-col gap-1.5 px-2 pb-2 pt-5 max-sm:basis-full sm:px-3 sm:pb-3`}>
+            <h2 className="px-3 pb-1 text-base font-semibold text-[#f3f6ff]">{t('Needs you', 'بانتظارك')}</h2>
+            {needs.slice(0, MAX_NEEDS).map((need) => (
+              <Link
+                key={need.key}
+                to={need.to}
+                className="flex min-h-[60px] items-center gap-3.5 rounded-xl px-3 py-2 outline-none transition-colors hover:bg-[#182235] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00a859]"
               >
-                <Plus size={16} /> {t('studio.createContent')}
-                <ChevronDown
-                  size={15}
-                  className={`transition-transform ${createMenuOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
+                <need.icon size={18} aria-hidden className="flex-shrink-0" style={{ color: need.color }} />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-[#f3f6ff]">
+                    <bdi>{need.title}</bdi>
+                  </span>
+                  <span className="block text-[13px] leading-snug text-[#9aa5bf]">{need.why}</span>
+                </span>
+              </Link>
+            ))}
+            {needs.length > MAX_NEEDS && (
+              <p className="px-3 py-2 text-[13px] text-[#9aa5bf]">
+                {t(`And ${needs.length - MAX_NEEDS} more`, `و${needs.length - MAX_NEEDS} غيرها`)}
+              </p>
+            )}
+            {!needs.length && (
+              <p className="px-3 pb-3 text-sm leading-relaxed text-[#9aa5bf]">
+                {t(
+                  "Nothing right now. Changes that aren't live, failing challenges and finished drafts show up here.",
+                  'لا شيء الآن. تظهر هنا التغييرات غير المنشورة والتحديات التي لا تجتاز اختباراتها والمسودات الجاهزة.'
+                )}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
-              {createMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute end-0 z-30 mt-2 w-72 rounded-xl border border-[#263248] bg-[#0e1522] p-1.5 shadow-xl shadow-black/50"
+      {items.length > 0 && (
+        <section aria-label={t('Your content', 'محتواك')} className="space-y-3.5">
+          <h2 className="text-lg font-semibold text-[#f3f6ff]">{t('Your content', 'محتواك')}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Segments
+              label={t('Status', 'الحالة')}
+              value={status}
+              onChange={setStatus}
+              options={[
+                { id: 'all', label: t('All', 'الكل'), count: typed.length },
+                { id: 'draft', label: t('Drafts', 'المسودات'), count: having('draft') },
+                { id: 'in_review', label: t('In Review', 'قيد المراجعة'), count: having('in_review') },
+                { id: 'published', label: t('Published', 'المنشور'), count: having('published') },
+              ]}
+            />
+            <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
+              {typesHere.length > 1 && (
+                <select
+                  aria-label={t('Type', 'النوع')}
+                  value={type}
+                  onChange={(e) => setType(e.target.value as typeof type)}
+                  className={`${controlCls} px-3 max-sm:flex-1`}
                 >
-                  {creatableTypes.length === 0 && (
-                    <p className="px-3 py-2.5 text-xs text-[#8592ad]">
-                      {lang === 'ar'
-                        ? 'لم يمنحك المدير صلاحيات إنشاء بعد.'
-                        : 'An admin hasn’t granted you any creation permissions yet.'}
-                    </p>
-                  )}
-                  {creatableTypes.map((type) => (
-                    <button
-                      key={type.title}
-                      role="menuitem"
-                      onClick={() => {
-                        setCreateMenuOpen(false);
-                        navigate(type.newRoute);
-                      }}
-                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-[#172033]"
-                    >
-                      <span
-                        className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg"
-                        style={{ backgroundColor: `${type.color}15`, border: `1px solid ${type.color}30` }}
-                      >
-                        <type.icon size={15} style={{ color: type.color }} />
-                      </span>
-                      <span className="text-sm font-semibold text-[#e5e9f0]">{type.title}</span>
-                    </button>
+                  <option value="all">{t('Every type', 'كل الأنواع')}</option>
+                  {typesHere.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.nav[lang]}
+                    </option>
                   ))}
-                </div>
+                </select>
+              )}
+              <div className="relative min-w-0 flex-1 basis-44 sm:w-60 sm:flex-none sm:basis-auto">
+                <Search size={15} aria-hidden className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-[#7c8aa6]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label={t('Search your content', 'ابحث في محتواك')}
+                  placeholder={t('Search your content', 'ابحث في محتواك')}
+                  className={`${controlCls} w-full pe-3 ps-10`}
+                />
+              </div>
+            </div>
+          </div>
+
+          {rows.length ? (
+            <div className={`${cardCls} overflow-hidden`}>
+              <table className="w-full table-fixed text-start">
+                <thead>
+                  <tr className="border-b border-[#263248] text-[13px] text-[#9aa5bf]">
+                    <th scope="col" className="px-4 py-3 text-start font-medium sm:px-[18px]">{t('Title', 'العنوان')}</th>
+                    <th scope="col" className="hidden w-[21%] px-4 py-3 text-start font-medium lg:table-cell">{t('Type', 'النوع')}</th>
+                    <th scope="col" className="hidden w-[132px] px-4 py-3 text-start font-medium md:table-cell">{t('Edited', 'آخر تعديل')}</th>
+                    <th scope="col" className="w-[124px] px-3 py-3 text-start font-medium sm:w-[140px] sm:px-4">{t('Status', 'الحالة')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((item) => (
+                    <tr key={item.key} className="relative border-b border-[#1f2a3e] transition-colors last:border-b-0 hover:bg-[#162034]">
+                      <th scope="row" className="px-4 py-[11px] text-start font-normal sm:px-[18px]">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <item.icon size={18} aria-hidden className="flex-shrink-0" style={{ color: item.color }} />
+                          <div className="min-w-0">
+                            <Link
+                              to={item.to}
+                              className="block truncate text-sm font-semibold text-[#f3f6ff] outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-[#00a859]"
+                            >
+                              <bdi>{item.title}</bdi>
+                            </Link>
+                            {item.about && (
+                              <p className="truncate text-[13px] text-[#9aa5bf]">
+                                <bdi>{item.about}</bdi>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </th>
+                      <td className="hidden px-4 py-[11px] text-[13px] text-[#b4bcd0] lg:table-cell">{item.kindName}</td>
+                      <td className="hidden px-4 py-[11px] text-[13px] text-[#9aa5bf] md:table-cell">{capital(timeAgo(item.updatedAt, lang))}</td>
+                      <td className="px-3 py-[11px] sm:px-4">
+                        <StatusBadge status={item.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {shown.length < rows.length && (
+                <button
+                  type="button"
+                  onClick={() => setEverything(true)}
+                  className="flex min-h-[48px] w-full items-center justify-center border-t border-[#1f2a3e] text-sm font-medium text-[#b4bcd0] outline-none transition-colors hover:bg-[#162034] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00a859]"
+                >
+                  {t(`Show all ${rows.length}`, `اعرض الكل (${rows.length})`)}
+                </button>
               )}
             </div>
-          </div>
-        </div>
-
-        {/* Pipeline tiles */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-[#263248] divide-x divide-[#263248] overflow-hidden rounded-b-2xl">
-          {pipeline.map((tile) => {
-            const active = filter === tile.key;
-            return (
-              <button
-                key={tile.label}
-                onClick={() => setFilter(tile.key)}
-                className={`relative flex items-center gap-3 px-5 py-4 text-left transition-colors ${
-                  active ? 'bg-[#121a2a]' : 'hover:bg-[#101826]'
-                }`}
-              >
-                {active && <span className="absolute top-0 left-0 w-full h-0.5" style={{ backgroundColor: tile.color }} />}
-                <span
-                  className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: `${tile.color}15`, border: `1px solid ${tile.color}30` }}
-                >
-                  <tile.icon size={16} style={{ color: tile.color }} />
-                </span>
-                <span>
-                  <span className="block text-xl font-black text-[#f3f6ff] leading-none" dir="ltr">
-                    {tile.value}
-                  </span>
-                  <span className="block text-[11px] text-[#8592ad] mt-1">{tile.label}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </EnhancedCard>
-
-      {/* ─── Create new ─── */}
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <Sparkles size={15} className="text-[#9fef00]" />
-          <h2 className="text-sm font-bold text-[#d2d7e3] uppercase tracking-wider">{t('studio.createNew')}</h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {contentTypes.map((type) => (
-            <EnhancedCard
-              key={type.title}
-              padding="lg"
-              hoverable
-              onClick={() => navigate(type.manageRoute)}
-              className="group relative overflow-hidden"
-            >
-              <div className="flex items-start justify-between mb-4">
-                <div
-                  className="w-12 h-12 rounded-xl flex items-center justify-center"
-                  style={{ backgroundColor: `${type.color}15`, border: `1px solid ${type.color}30` }}
-                >
-                  <type.icon size={24} style={{ color: type.color }} />
-                </div>
-                <span className="text-[11px] font-semibold text-[#8592ad]">
-                  {type.count} {type.count === 1 ? t('studio.item') : t('studio.items')}
-                </span>
-              </div>
-              <h3 className="text-base font-bold text-[#f3f6ff] mb-1.5">{type.title}</h3>
-              <p className="text-xs text-[#9aa5bf] leading-relaxed mb-5">{type.description}</p>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8592ad] group-hover:text-[#d2d7e3] transition-colors">
-                  {t('studio.manage')} <ArrowUpRight size={12} />
-                </span>
-              </div>
-            </EnhancedCard>
-          ))}
-        </div>
-      </div>
-
-      {/* ─── Feedback ─── */}
-      <div>
-        <div className="flex items-center gap-2 mb-4">
-          <MessageSquare size={15} className="text-[#00a859]" />
-          <h2 className="text-sm font-bold text-[#d2d7e3] uppercase tracking-wider">
-            {lang === 'ar' ? 'الملاحظات' : 'Feedback'}
-          </h2>
-        </div>
-        <FeedbackSummaryBand />
-      </div>
-
-      {/* ─── Your Content ─── */}
-      <div>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2">
-            <FileText size={15} className="text-[#60a5fa]" />
-            <h2 className="text-sm font-bold text-[#d2d7e3] uppercase tracking-wider">{t('studio.yourContent')}</h2>
-          </div>
-
-          {/* Four filter chips plus a 160px search field come to more than a
-              phone's width, so below sm the search drops onto its own
-              full-width row and the chip strip scrolls. */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto min-w-0">
-            {/* Filter tabs */}
-            <div
-              className="scroll-x flex items-center bg-[#0b1019] border border-[#263248] rounded-lg p-0.5 self-start sm:self-auto max-w-full"
-              dir="ltr"
-            >
-              {(['all', 'published', 'in_review', 'draft'] as FilterKey[]).map((f) => {
-                const labels: Record<FilterKey, string> = {
-                  all: t('studio.all'),
-                  published: t('studio.published'),
-                  in_review: t('studio.review'),
-                  draft: t('studio.drafts'),
-                };
-                return (
-                  <button
-                    key={f}
-                    onClick={() => setFilter(f)}
-                    className={`flex-shrink-0 whitespace-nowrap px-2.5 py-1.5 touch:min-h-tap touch:px-3.5 rounded-md text-[11px] font-semibold transition-colors select-none ${
-                      filter === f ? 'bg-[#1a2332] text-[#f3f6ff]' : 'text-[#8592ad] hover:text-[#d2d7e3]'
-                    }`}
-                  >
-                    {labels[f]}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Search */}
-            <div className="relative w-full sm:w-auto min-w-0">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#7c8aa6]" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('studio.search')}
-                className="w-full sm:w-40 bg-[#0b1019] border border-[#263248] rounded-lg pl-8 pr-3 py-2 text-xs text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]"
-                dir="ltr"
-              />
-            </div>
-          </div>
-        </div>
-
-        {filtered.length === 0 ? (
-          <EnhancedCard padding="xl" className="text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#121a2a] border border-[#263248] flex items-center justify-center mx-auto mb-4">
-              <PenTool size={24} className="text-[#8592ad]" />
-            </div>
-            <h3 className="text-base font-bold text-[#f3f6ff] mb-1.5">
-              {allContent.length === 0 ? t('studio.startCreating') : t('studio.nothingMatches')}
-            </h3>
-            <p className="text-sm text-[#8592ad] max-w-sm mx-auto mb-5">
-              {allContent.length === 0 ? t('studio.emptyHint') : t('studio.tryDifferent')}
+          ) : (
+            <p className="py-6 text-center text-sm text-[#9aa5bf]">
+              {t('Nothing matches. Try another status, type or word.', 'لا نتائج. جرّب حالة أو نوعًا أو كلمة أخرى.')}
             </p>
-            {allContent.length === 0 && (
-              <button
-                onClick={() => navigate('/creators/networking/new')}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-[#0d1117] bg-[#00a859] hover:bg-[#00934e] transition-colors"
-              >
-                <Plus size={15} /> {t('studio.createFirstLesson')}
-              </button>
-            )}
-          </EnhancedCard>
-        ) : (
-          <EnhancedCard padding="none" className="overflow-hidden">
-            <div className="divide-y divide-[#263248]/60">
-              {filtered.map((item) => {
-                const TypeIcon = TYPE_ICON[item.kind];
-                return (
-                  <button
-                    key={`${item.kind}-${item.id}`}
-                    onClick={() => navigate(item.editPath)}
-                    className="w-full flex items-center gap-4 px-5 py-3.5 hover:bg-[#121a2a]/60 transition-colors text-left group"
-                  >
-                    <span
-                      className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ backgroundColor: `${item.accent}12`, border: `1px solid ${item.accent}26` }}
-                    >
-                      <TypeIcon size={15} style={{ color: item.accent }} />
-                    </span>
-
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-[#f3f6ff] truncate group-hover:text-[#00a859] transition-colors">
-                        {item.title}
-                      </p>
-                      <p className="text-[11px] text-[#8592ad] truncate" dir="ltr">
-                        {item.kindLabel}
-                        {item.subtitle ? ` · ${item.subtitle}` : ''}
-                      </p>
-                    </div>
-
-                    <span className="hidden md:block text-[11px] text-[#8592ad] flex-shrink-0">
-                      {item.author}
-                    </span>
-                    <span className="hidden sm:block text-[11px] text-[#7c8aa6] flex-shrink-0 w-16 text-right" dir="ltr">
-                      {timeAgo(item.updatedAt, lang)}
-                    </span>
-                    <StatusBadge status={item.status} />
-                  </button>
-                );
-              })}
-            </div>
-          </EnhancedCard>
-        )}
-      </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

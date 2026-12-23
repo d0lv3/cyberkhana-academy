@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Share2, X, Trash2, Loader2, UserPlus, AlertTriangle } from 'lucide-react';
-import Button from '../ui/EnhancedButton';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Share2, X, Trash2, Loader2, UserPlus } from 'lucide-react';
+import { btnPrimary, btnSecond, controlCls, useWindow } from './studio/ui';
 import { confirmDialog } from '../ui/ConfirmHost';
 import { useLang } from '../../contexts/LangContext';
 import {
@@ -38,6 +39,10 @@ const ShareTab: React.FC<ShareTabProps> = ({ bucket, label, onChange }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useWindow(open, box, close);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -100,118 +105,118 @@ const ShareTab: React.FC<ShareTabProps> = ({ bucket, label, onChange }) => {
 
   return (
     <>
-      <Button size="sm" variant="ghost" leftIcon={<Share2 size={14} />} onClick={() => setOpen(true)}>
-        {ar ? 'مشاركة' : 'Share'}
-      </Button>
+      <button type="button" onClick={() => setOpen(true)} className={btnSecond}>
+        <Share2 size={15} aria-hidden /> {ar ? 'مشاركة' : 'Share'}
+      </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-[#263248] bg-[#121a2a] shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[#263248] px-5 py-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#f3f6ff]">
-                  {ar ? `مشاركة ${label}` : `Share ${label}`}
-                </h3>
-                <p className="mt-0.5 text-xs text-[#8592ad]">
-                  {ar
-                    ? 'يحصل من تشاركه على نفس صلاحياتك داخل هذا التبويب.'
-                    : 'Whoever you add gets the same rights you have in this tab.'}
-                </p>
-              </div>
-              <button
-                onClick={() => setOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-[#8592ad] transition-colors hover:text-[#f3f6ff]"
-                aria-label={ar ? 'إغلاق' : 'Close'}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-4 px-5 py-4">
-              {/* Full rights is the deal here, so it is stated plainly rather
-                  than left for someone to discover after the fact. */}
-              <div className="flex items-start gap-2.5 rounded-lg border border-[#f3a43a]/30 bg-[#f3a43a]/10 px-3 py-2.5">
-                <AlertTriangle size={14} className="mt-0.5 flex-shrink-0 text-[#f3a43a]" />
-                <p className="text-[11px] leading-relaxed text-[#d2d7e3]">
-                  {ar
-                    ? 'يمكنهم التعديل والنشر والحذف في هذا التبويب، تمامًا مثلك. يبقى اسم المؤلف الأصلي على المحتوى.'
-                    : 'They can edit, publish and delete in this tab, exactly as you can. The original author stays on the content.'}
-                </p>
-              </div>
-
-              <form onSubmit={submit} className="space-y-2" dir="ltr">
-                <label className="block text-xs font-semibold text-[#9aa5bf]">
-                  {ar ? 'اسم المستخدم' : 'Username'}
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      setError(null);
-                    }}
-                    placeholder="username"
-                    autoFocus
-                    spellCheck={false}
-                    className="w-full rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2 font-mono text-sm text-[#d2d7e3] transition-colors placeholder:text-[#7c8aa6] focus:border-[#00a859]/50 focus:outline-none"
-                  />
-                  <Button type="submit" size="sm" disabled={busy || !username.trim()} leftIcon={busy ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}>
-                    {ar ? 'إضافة' : 'Add'}
-                  </Button>
-                </div>
-              </form>
-
-              {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
-              {notice && <p className="text-xs text-[#00a859]">{notice}</p>}
-
-              <div className="space-y-2">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#8592ad]">
-                  {ar ? 'لديهم وصول' : 'Has access'} {grants.length > 0 && `(${grants.length})`}
-                </h4>
-
-                {loading ? (
-                  <p className="text-xs text-[#8592ad]">{ar ? 'جارٍ التحميل…' : 'Loading…'}</p>
-                ) : grants.length === 0 ? (
-                  <p className="text-xs text-[#8592ad]">
-                    {ar ? 'لم تشارك هذا التبويب مع أحد بعد.' : "You haven't shared this tab with anyone yet."}
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setOpen(false)}>
+            <div
+              ref={box}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={`${id}-title`}
+              tabIndex={-1}
+              dir={ar ? 'rtl' : 'ltr'}
+              className="custom-scrollbar max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#2f3d57] bg-[#121a2a] text-start shadow-[0_18px_40px_rgba(0,0,0,0.5)] outline-none"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#263248] py-4 pe-3 ps-5">
+                <div className="min-w-0">
+                  <h2 id={`${id}-title`} className="text-lg font-bold leading-snug text-[#f3f6ff]">
+                    {ar ? `مشاركة ${label}` : `Share ${label}`}
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#9aa5bf]">
+                    {ar
+                      ? 'يستطيع من تضيفه التعديل والنشر والحذف هنا، تمامًا مثلك. ويبقى اسم المؤلف الأصلي على المحتوى.'
+                      : 'Whoever you add can edit, publish and delete here, exactly as you can. The original author stays on the content.'}
                   </p>
-                ) : (
-                  grants.map((g) => (
-                    <div
-                      key={g.id}
-                      className="flex items-center justify-between rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-[#d2d7e3]">
-                          {g.grantee?.displayName ?? (ar ? 'مستخدم محذوف' : 'Removed user')}
-                        </p>
-                        {g.grantee?.username && (
-                          <p className="truncate font-mono text-[10px] text-[#7c8aa6]" dir="ltr">
-                            @{g.grantee.username}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => revoke(g)}
-                        title={ar ? 'إلغاء الوصول' : 'Remove access'}
-                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-[#8592ad] transition-all hover:bg-red-500/10 hover:text-red-400"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))
-                )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={ar ? 'إغلاق' : 'Close'}
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] text-[#9aa5bf] outline-none transition-colors hover:bg-[#1f2a3e] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859]"
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              </div>
+
+              <div className="space-y-5 p-5">
+                <form onSubmit={submit}>
+                  <label htmlFor={`${id}-name`} className="mb-1.5 block text-[13px] font-semibold text-[#b4bcd0]">
+                    {ar ? 'اسم المستخدم' : 'Username'}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id={`${id}-name`}
+                      data-first-focus
+                      dir="ltr"
+                      value={username}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        setError(null);
+                      }}
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      autoComplete="off"
+                      className={`${controlCls} w-full min-w-0 px-3.5`}
+                    />
+                    <button type="submit" disabled={busy || !username.trim()} className={btnPrimary}>
+                      {busy ? <Loader2 size={16} aria-hidden className="animate-spin" /> : <UserPlus size={16} aria-hidden />}
+                      {ar ? 'إضافة' : 'Add'}
+                    </button>
+                  </div>
+                  <div aria-live="polite">
+                    {error && <p className="mt-2 text-[13px] text-[#ff9a9a]">{error}</p>}
+                    {notice && <p className="mt-2 text-[13px] text-[#74dfac]">{notice}</p>}
+                  </div>
+                </form>
+
+                <section aria-labelledby={`${id}-who`}>
+                  <h3 id={`${id}-who`} className="text-[13px] font-semibold text-[#b4bcd0]">
+                    {ar ? 'لديهم وصول' : 'Who has access'}
+                  </h3>
+                  {loading ? (
+                    <p className="mt-2 text-sm text-[#9aa5bf]">{ar ? 'جارٍ التحميل…' : 'Loading…'}</p>
+                  ) : grants.length === 0 ? (
+                    <p className="mt-2 text-sm text-[#9aa5bf]">{ar ? 'لم تشارك هذا مع أحد بعد.' : 'You have not shared this with anyone yet.'}</p>
+                  ) : (
+                    <ul className="mt-1">
+                      {grants.map((g) => {
+                        const who = g.grantee?.displayName ?? (ar ? 'مستخدم محذوف' : 'Removed user');
+                        return (
+                          <li key={g.id} className="flex min-h-[56px] items-center justify-between gap-3 border-b border-[#1f2a3e] last:border-b-0">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[#f3f6ff]">
+                                <bdi>{who}</bdi>
+                              </p>
+                              {g.grantee?.username && (
+                                <p className="truncate text-start text-[13px] text-[#9aa5bf]">
+                                  <bdi dir="ltr">@{g.grantee.username}</bdi>
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void revoke(g)}
+                              aria-label={ar ? `إلغاء وصول ${who}` : `Remove access for ${who}`}
+                              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] text-[#9aa5bf] outline-none transition-colors hover:bg-red-500/10 hover:text-[#ff9a9a] focus-visible:ring-2 focus-visible:ring-[#00a859]"
+                            >
+                              <Trash2 size={17} aria-hidden />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 };

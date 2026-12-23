@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { MessageSquare, RefreshCw, Search, User } from 'lucide-react';
 import EnhancedCard from '../../components/ui/EnhancedCard';
-import CreatorLayout from '../../components/creators/CreatorLayout';
+import StudioPage from '../../components/creators/studio/StudioPage';
 import RatingDistribution from '../../components/feedback/RatingDistribution';
 import { RATING_META, toneForAverage } from '../../components/feedback/ratingScale';
 import { useLang } from '../../contexts/LangContext';
@@ -133,10 +133,12 @@ const FeedbackTrackPage: React.FC = () => {
   const tone = toneForAverage(average);
 
   return (
-    <CreatorLayout
+    <StudioPage
+      icon={meta.icon}
+      color={meta.color}
       title={meta.title[lang]}
       subtitle={COPY.subtitle[lang]}
-      backTo="/creators/feedback"
+      parent={{ label: lang === 'ar' ? 'الملاحظات' : 'Feedback', to: '/creators/feedback' }}
     >
       {/* ── The shape of the answers ── */}
       <EnhancedCard padding="none" className="overflow-hidden">
@@ -153,7 +155,7 @@ const FeedbackTrackPage: React.FC = () => {
                 {total > 0 ? average.toFixed(1) : '-'}
                 <span className="text-sm font-bold text-[#8592ad]"> / 5</span>
               </p>
-              <p className="mt-1.5 text-[11px] text-[#8592ad]">
+              <p className="mt-1.5 text-[12px] text-[#8592ad]">
                 {COPY.average[lang]}
                 {', '}
                 <span dir="ltr">{total}</span>{' '}
@@ -183,7 +185,7 @@ const FeedbackTrackPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setRatingFilter(null)}
-            className={`flex-shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors touch:min-h-tap touch:px-3.5 ${
+            className={`flex-shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[12px] font-semibold transition-colors touch:min-h-tap touch:px-3.5 ${
               ratingFilter === null ? 'bg-[#1a2332] text-[#f3f6ff]' : 'text-[#8592ad] hover:text-[#d2d7e3]'
             }`}
           >
@@ -196,7 +198,7 @@ const FeedbackTrackPage: React.FC = () => {
                 key={value}
                 type="button"
                 onClick={() => setRatingFilter(active ? null : value)}
-                className={`flex-shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 font-mono text-[11px] font-bold transition-colors touch:min-h-tap touch:px-3.5 ${
+                className={`flex-shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 font-mono text-[12px] font-bold transition-colors touch:min-h-tap touch:px-3.5 ${
                   active ? 'bg-[#1a2332]' : 'text-[#8592ad] hover:text-[#d2d7e3]'
                 }`}
                 style={active ? { color: RATING_META[value].color } : undefined}
@@ -295,7 +297,7 @@ const FeedbackTrackPage: React.FC = () => {
                         <p className="text-sm italic text-[#6e7a94]">{COPY.noComment[lang]}</p>
                       )}
 
-                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#8592ad]">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#8592ad]">
                         <span className="rounded border border-[#263248] bg-[#0e1522] px-1.5 py-0.5 font-semibold text-[#9aa5bf]">
                           {meta.source[lang]}
                         </span>
@@ -316,7 +318,7 @@ const FeedbackTrackPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="hidden flex-shrink-0 flex-col items-end gap-1 text-[11px] sm:flex">
+                    <div className="hidden flex-shrink-0 flex-col items-end gap-1 text-[12px] sm:flex">
                       <span className="flex items-center gap-1.5 text-[#9aa5bf]">
                         <User size={11} className="flex-shrink-0" />
                         <span className="max-w-[10rem] truncate">{authorOf(entry)}</span>
@@ -335,7 +337,7 @@ const FeedbackTrackPage: React.FC = () => {
             {/* The list is a page at a time, so the count says what is on
                 screen against what exists, and the button appears only while
                 the two disagree. */}
-            <p className="text-[11px] text-[#7c8aa6]">
+            <p className="text-[12px] text-[#7c8aa6]">
               {COPY.showing[lang]} <span dir="ltr">{filtered.length}</span> {COPY.of[lang]}{' '}
               <span dir="ltr">{total}</span>{' '}
               {total === 1 ? COPY.response[lang] : COPY.responses[lang]}
@@ -353,7 +355,7 @@ const FeedbackTrackPage: React.FC = () => {
           </div>
         </>
       )}
-    </CreatorLayout>
+    </StudioPage>
   );
 };
 

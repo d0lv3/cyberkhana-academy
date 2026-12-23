@@ -25,11 +25,19 @@ is made of, and exactly what each field needs before the content is ready to pub
 
 ## 1. How the Studio is organized
 
-The Studio dashboard (`/creators`) shows:
+The Studio has its own sidebar, with Home, one page for each content type you may write,
+and Feedback. **Back to Academy** at the top leaves it. On a phone the same links sit in a
+row under the header.
 
-- **Pipeline tiles** — counts of your content by lifecycle stage (Total / Published / In Review / Drafts).
-- **Create New cards** — one card per content type (below).
-- **Your Content** — every item you've authored, filterable by status and searchable.
+- **Home** (`/creators`) opens on your work: the draft you touched last with what it still
+  needs, a **Needs you** list, and everything you have written, by status, type or search.
+  **Create** starts something new.
+- **Each content type** has a list that works the same way for all of them: **Mine**,
+  **Shared with me**, and for admins **Built-in** and **Everyone**. Each row opens its editor, and
+  the three dots at the end of a row publish, unpublish or delete it. **Share** lets another
+  creator edit everything you have of that type.
+- **Every editor** has the same bar at the top: where you are, the title, its status, whether
+  it is saved, the language you are writing in, **Preview**, and **Publish**.
 
 | Content type | Editor route | What it is |
 |---|---|---|
@@ -45,7 +53,7 @@ The Studio dashboard (`/creators`) shows:
 
 ### Lifecycle status
 
-Every item carries one of three statuses, set from the dropdown in the editor header:
+Every item carries one of three statuses, shown under its title in the editor:
 
 | Status | Who sees it |
 |---|---|
@@ -53,12 +61,19 @@ Every item carries one of three statuses, set from the dropdown in the editor he
 | **In Review** | Only you — marks it as submitted for approval |
 | **Published** | Every student, everywhere the type surfaces |
 
-Saving syncs your content to your account on the server. Published items reach all
-students; drafts never leave your account.
+**Publish** opens a short checklist. What is required has a **Fix** button that takes you to it,
+and the item cannot go out until those are done. What is optional is only pointed out. From the
+same checklist you can choose **Send for review** instead. To take something down, press its
+status and choose **Unpublish**: it becomes a draft again and nothing is lost.
 
 ### Saving
 
-Each item saves on its own, when you press Save or, with Autosave on, shortly after you stop typing.
+- **A draft saves itself** shortly after you stop typing. There is no Save button.
+- **Something published never changes while you type.** Your changes are kept on your device, and
+  learners see them when you press **Update**. If you leave first, the Studio asks whether to
+  update, keep editing or discard.
+- **The line under the title** says where things stand: saved, not live yet, or waiting for the
+  connection.
 
 - **If an item changed somewhere else** after you opened it (another tab, another device, or a
   collaborator), the Studio asks which version to keep. It never overwrites the other one by itself.
@@ -75,10 +90,13 @@ Each item saves on its own, when you press Save or, with Autosave on, shortly af
 
 ### Bilingual fields
 
-Titles and descriptions always have **English + Arabic** inputs.
-**The English title is required everywhere** — it generates the slug and is the fallback
-when an Arabic value is empty. Section/lesson *bodies* (markdown) are currently
-single-language.
+You write in one language at a time. The **English / العربية** switch at the top changes every
+field at once, and the button beside it shows the other language under each field while you
+translate. What has no translation yet is marked, and learners see the other language there.
+
+**English is required** in networking lessons, programming content and learning paths, where it
+also makes the link. A module can be written in English, in Arabic or in both: choose under
+**Languages** in its Details.
 
 ### Slug
 
@@ -88,16 +106,14 @@ single-language.
 
 ### Markdown input
 
-Every markdown field offers two tabs:
+Write or paste markdown directly, or use **Upload a file** to bring in a `.md`, `.markdown` or
+`.txt` file (its content replaces the field).
 
-- **Editor** — write/paste markdown directly.
-- **Upload** — drag & drop a `.md` / `.markdown` / `.txt` file (its content replaces the field).
-
-Plus an **Insert Image** button: uploads a PNG/JPEG/WebP/GIF (max **2 MB**) to the server
+There is also an **Insert image** button: uploads a PNG/JPEG/WebP/GIF (max **2 MB**) to the server
 and inserts `![name](url)` at your cursor. SVG is not accepted.
 
-A **live preview** next to (or below) the editor renders exactly what students will see —
-the preview and the student page share one renderer, so there are no surprises.
+**Preview** opens **What learners see** beside the form. It uses the same renderer as the
+student page, so there are no surprises.
 
 ### Quizzes (where available)
 
@@ -109,14 +125,14 @@ questions/options are silently dropped on save.
 
 ## 3. Networking Lesson
 
-*Editor:* **Lesson** tab (content) + **Simulation** tab (builder + live preview).
+*Editor:* **Details**, **Lesson** (text and quiz) and **Simulation** (builder and live preview).
 
 The simulation is **opt-in**. A new lesson starts without one, and the Simulation
-tab offers a single **Add a simulation** button; the banner above the builder
-removes it again. A lesson with no simulation is a normal lesson: students read it
+tab offers a single **Add a simulation** button; **Remove the simulation** above the
+builder takes it out again. A lesson with no simulation is a normal lesson: students read it
 full width, with no side panel and no Content/Simulation tabs on mobile.
 
-### Lesson tab fields
+### Details and Lesson fields
 
 | Field | Required | Notes |
 |---|---|---|
@@ -127,7 +143,7 @@ full width, with no side panel and no Content/Simulation tabs on mobile.
 | Order | ✅ (default 100) | Position in the lesson list, and the order the in-lesson **Continue** button follows |
 | Est. Minutes | ✅ (default 10) | Shown on the lesson card |
 | Tags | optional | Up to ~5 shown on the card |
-| Markdown Content | ✅ (English) | Bilingual: EN/العربية tabs, and the preview beside it follows the tab you are on. Arabic is optional and falls back to English, so English is the one you cannot skip. The reading pane takes the whole screen when the lesson has no simulation, and students can drag the divider or minimise the simulation when it has one |
+| Markdown Content | ✅ (English) | Bilingual, and the preview follows the language you are writing in. Arabic is optional and falls back to English, so English is the one you cannot skip. The reading pane takes the whole screen when the lesson has no simulation, and students can drag the divider or minimise the simulation when it has one |
 | Lesson Quiz | optional | **With** a quiz: students must score ≥ 70 % to complete the lesson. **Without**: they get a manual "Mark as complete" button |
 
 ### Simulation tab (the builder)
@@ -241,11 +257,13 @@ A module is a folder of concepts (e.g. *"Control Flow"*).
 | Starter Code | ✅ to publish | What appears in the student's editor |
 | Test Cases | ✅ for challenges | Each case = **stdin** (what the program receives) + **expected output** (exact match). Multiline supported |
 | Hints | recommended | Revealed one at a time by the student |
-| Solution Code | recommended | Needed to use **Verify** — runs your solution against your own tests in the browser |
+| Solution Code | ✅ for challenges | **Run the solution** runs it against your own tests in the browser. It has to pass before the challenge can be published. Learners who give up can see it |
 
-**Editor tabs:** *Editor* and *Student Preview* — the preview runs the real coding
-environment, so you can solve your own challenge before publishing. Changing code or
-tests invalidates a previous verification.
+**Editor tabs:** *Details*, *Lesson* (or *Challenge*) and *Code* (or *Code and tests*).
+**Try it as a learner** opens the real coding environment, so you can solve your own
+challenge before publishing. Changing the solution or a test means running it again.
+A concept can move to another module only while it is not published, because learners'
+progress is kept under its module.
 
 **How completion works:** lessons complete via the **Complete & Continue** button;
 challenges complete when the student's code **passes all test cases**.
@@ -264,9 +282,10 @@ of the output.
 - [ ] Markdown content, or a video. A challenge needs its instructions in writing either way
 - [ ] Starter code
 - [ ] Challenges: at least one test case
-- [ ] Recommended: Verify passes (solution beats your tests), hints written
+- [ ] Challenges: a solution that passes every test
+- [ ] Recommended: hints written
 
-> **Verify against tests** works in every language, through the same runner a student's page
+> **Run the solution** works in every language, through the same runner a student's page
 > uses. In C, C++ and Rust the first run downloads the compiler, so it takes longer.
 
 ### Writing for Rust
@@ -314,8 +333,13 @@ The difference is only *where they surface* (see §9).
 
 ### Structure (the heart of the module)
 
+The editor has three tabs: *Details*, *Lessons* and *Labs*. Under *Lessons*, the outline is on one
+side and the lesson being written is on the other. The three dots beside a chapter or a lesson
+move or delete it. **Preview the whole module**, in the menu at the top, opens it in the viewer
+learners use.
+
 - **Chapters** — named groups, reorderable. At least one.
-- **Sections** — the units students actually open. Each section has:
+- **Sections** — the lessons students actually open. Each one has:
 
 | Section field | Required | Notes |
 |---|---|---|
@@ -331,9 +355,9 @@ the sections contain.
 
 ### Publish checklist
 
-- [ ] English title
-- [ ] **At least one section** (saving is blocked without it)
-- [ ] Every section has either markdown or a video
+- [ ] A title in the module's main language
+- [ ] **At least one lesson**
+- [ ] Every lesson has text or a video
 - [ ] Quizzes on sections that deserve a knowledge check
 
 > Standalone modules are free-topic — web security, cryptography, forensics, anything.
@@ -413,7 +437,7 @@ by step. It renders in the lab page with a full-screen toggle.
 
 ### The preview beside the form
 
-The right-hand column of the Lab tab is not a mock-up, it is the same lab page
+The right-hand column of the Labs tab is not a mock-up, it is the same lab page
 students get, rendering live as you type. What you see there is what they see.
 
 ### Publish checklist
@@ -442,7 +466,8 @@ content of its own — only ordered references.
 | Tags | optional | |
 | **Steps** | ✅ at least one | Pick from the catalog (searchable): OS & standalone modules, networking lessons, programming modules. Reorder with ↑/↓ |
 
-The editor includes a **Student Preview** of the path hero + numbered curriculum.
+The editor has three tabs: *Details*, *Steps* and *Exam and certificate*. **Preview** shows the path as
+learners see it.
 
 **How it behaves for students:** they enroll, each step lights up automatically when its
 underlying content is completed (finishing a lesson anywhere counts), and a Continue

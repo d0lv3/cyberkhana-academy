@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, MessageSquare, RefreshCw, Star } from 'lucide-react';
 import EnhancedCard from '../../components/ui/EnhancedCard';
-import CreatorLayout from '../../components/creators/CreatorLayout';
+import StudioPage from '../../components/creators/studio/StudioPage';
 import RatingDistribution from '../../components/feedback/RatingDistribution';
 import { toneForAverage } from '../../components/feedback/ratingScale';
 import { useLang } from '../../contexts/LangContext';
@@ -72,11 +72,7 @@ const FeedbackCreator: React.FC = () => {
   const grandAverage = grandTotal > 0 ? grandSum / grandTotal : 0;
 
   return (
-    <CreatorLayout
-      title={COPY.title[lang]}
-      subtitle={COPY.subtitle[lang]}
-      backTo="/creators"
-    >
+    <StudioPage icon={MessageSquare} color="#9aa5bf" title={COPY.title[lang]} subtitle={COPY.subtitle[lang]}>
       {/* ── Everything, in one line ── */}
       <EnhancedCard padding="none" className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4 sm:px-6">
@@ -88,7 +84,7 @@ const FeedbackCreator: React.FC = () => {
               <p className="text-xl font-black leading-none text-[#f3f6ff]" dir="ltr">
                 {grandTotal}
               </p>
-              <p className="mt-1 text-[11px] text-[#8592ad]">{COPY.total[lang]}</p>
+              <p className="mt-1 text-[12px] text-[#8592ad]">{COPY.total[lang]}</p>
             </div>
           </div>
 
@@ -111,11 +107,11 @@ const FeedbackCreator: React.FC = () => {
                 {grandTotal > 0 ? grandAverage.toFixed(1) : '-'}
                 <span className="text-xs font-bold text-[#8592ad]"> / 5</span>
               </p>
-              <p className="mt-1 text-[11px] text-[#8592ad]">{COPY.average[lang]}</p>
+              <p className="mt-1 text-[12px] text-[#8592ad]">{COPY.average[lang]}</p>
             </div>
           </div>
 
-          <p className="ms-auto hidden text-[11px] text-[#7c8aa6] sm:block">
+          <p className="ms-auto hidden text-[12px] text-[#7c8aa6] sm:block">
             {COPY.collected[lang]}
           </p>
         </div>
@@ -165,7 +161,7 @@ const FeedbackCreator: React.FC = () => {
                   >
                     <meta.icon size={22} style={{ color: meta.color }} />
                   </span>
-                  <span className="rounded-md border border-[#263248] bg-[#0e1522] px-2 py-1 text-[11px] font-semibold text-[#8592ad]">
+                  <span className="rounded-md border border-[#263248] bg-[#0e1522] px-2 py-1 text-[12px] font-semibold text-[#8592ad]">
                     <span dir="ltr">{data.total}</span>{' '}
                     {data.total === 1 ? COPY.response[lang] : COPY.responses[lang]}
                   </span>
@@ -187,7 +183,7 @@ const FeedbackCreator: React.FC = () => {
                 ) : empty ? (
                   <div className="mb-5 rounded-xl border border-dashed border-[#263248] px-4 py-5 text-center">
                     <p className="text-xs font-semibold text-[#8592ad]">{COPY.noneYet[lang]}</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#6e7a94]">
+                    <p className="mt-1 text-[12px] leading-relaxed text-[#6e7a94]">
                       {COPY.noneHint[lang]}
                     </p>
                   </div>
@@ -201,7 +197,7 @@ const FeedbackCreator: React.FC = () => {
                       >
                         {data.average.toFixed(1)}
                       </p>
-                      <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#7c8aa6]">
+                      <p className="mt-1.5 text-[12px] font-semibold uppercase tracking-wider text-[#7c8aa6]">
                         {COPY.average[lang]}
                         <span dir="ltr"> / 5</span>
                       </p>
@@ -212,7 +208,7 @@ const FeedbackCreator: React.FC = () => {
                   </div>
                 )}
 
-                <span className="mt-auto inline-flex items-center gap-1 text-[11px] font-medium text-[#8592ad] transition-colors group-hover:text-[#d2d7e3]">
+                <span className="mt-auto inline-flex items-center gap-1 text-[12px] font-medium text-[#8592ad] transition-colors group-hover:text-[#d2d7e3]">
                   {COPY.view[lang]} <ArrowUpRight size={12} />
                 </span>
               </EnhancedCard>
@@ -220,7 +216,7 @@ const FeedbackCreator: React.FC = () => {
           })}
         </div>
       )}
-    </CreatorLayout>
+    </StudioPage>
   );
 };
 

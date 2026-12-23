@@ -13,11 +13,12 @@ import {
   ListChecks,
   Lock,
   Plus,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import BilingualMarkdown from './BilingualMarkdown';
 import LabFileUploader from './LabFileUploader';
+import { fieldCls, type EditingLanguage } from './module-editor/fields';
+import LocalizedMarkdownField from './module-editor/LocalizedMarkdownField';
+import { Toggle } from './studio/form';
 import { useLang } from '../../contexts/LangContext';
 import type { PathStep } from '../../services/creatorTypes';
 import {
@@ -49,42 +50,17 @@ import {
  * an admin can type it: a learner is told to attack whatever it says.
  */
 
-const inputCls =
-  'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
-const labelCls = 'block text-xs font-semibold text-[#9aa5bf] mb-1.5';
-const hintCls = 'text-[11px] leading-relaxed text-[#7c8aa6]';
+const inputCls = fieldCls;
+const labelCls = 'block text-[13px] font-semibold text-[#b4bcd0] mb-1.5';
+const hintCls = 'text-[13px] leading-relaxed text-[#8592ad]';
 const iconBtn =
-  'w-7 h-7 flex items-center justify-center rounded text-[#7c8aa6] hover:text-[#d2d7e3] hover:bg-[#182235] transition-all disabled:opacity-20 disabled:hover:bg-transparent';
+  'flex h-9 w-9 touch:h-11 touch:w-11 flex-shrink-0 items-center justify-center rounded-lg text-[#9aa5bf] outline-none transition-colors hover:bg-[#182235] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859] disabled:opacity-30 disabled:hover:bg-transparent';
 const addBtn =
-  'inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#263248] bg-[#0d1420] px-3 py-2 text-xs font-medium text-[#8592ad] transition-all hover:border-[#00a859]/40 hover:text-[#00a859]';
+  'inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-dashed border-[#3a475f] px-4 text-[13px] font-semibold text-[#b4bcd0] outline-none transition-colors hover:border-[#5a6b8c] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859]';
 
 type Say = (en: string, ar: string) => string;
 
-export const Switch: React.FC<{ on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }> = ({
-  on,
-  onChange,
-  label,
-  disabled,
-}) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={on}
-    aria-label={label}
-    disabled={disabled}
-    onClick={() => onChange(!on)}
-    dir="ltr"
-    className={`relative h-6 w-11 flex-shrink-0 rounded-full border transition-colors disabled:opacity-40 ${
-      on ? 'border-[#00a859]/60 bg-[#00a859]/30' : 'border-[#263248] bg-[#0a0f18]'
-    }`}
-  >
-    <span
-      className={`absolute top-0.5 h-[18px] w-[18px] rounded-full transition-all ${
-        on ? 'left-[22px] bg-[#00a859]' : 'left-0.5 bg-[#4d5a73]'
-      }`}
-    />
-  </button>
-);
+const BODY_HINT = { en: '## Heading\n\nExplain it here.', ar: '## عنوان الفقرة\n\nاكتب الشرح هنا.' };
 
 /** A whole number field that may be left empty. */
 const NumberField: React.FC<{
@@ -146,7 +122,7 @@ const TaskEditor: React.FC<{
   return (
     <div className="rounded-lg border border-[#263248] bg-[#0d1117] p-3.5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="w-6 flex-shrink-0 text-[11px] font-bold text-[#8592ad]" dir="ltr">
+        <span className="w-6 flex-shrink-0 text-[13px] font-bold text-[#8592ad]" dir="ltr">
           {index + 1}
         </span>
         <div className="flex flex-wrap items-center gap-1">
@@ -156,10 +132,10 @@ const TaskEditor: React.FC<{
               type="button"
               aria-pressed={task.kind === value}
               onClick={() => patch({ kind: value })}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[13px] font-semibold transition-colors ${
                 task.kind === value
                   ? 'border-[#00a859]/45 bg-[#00a859]/10 text-[#00a859]'
-                  : 'border-[#263248] bg-[#0a0f18] text-[#7c8aa6] hover:text-[#9aa5bf]'
+                  : 'border-[#263248] bg-[#0a0f18] text-[#9aa5bf] hover:text-[#9aa5bf]'
               }`}
             >
               <KindIcon size={12} /> {say(en, ar)}
@@ -167,7 +143,7 @@ const TaskEditor: React.FC<{
           ))}
         </div>
         <div className="ms-auto flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8592ad]">
+          <label className="flex items-center gap-1.5 text-[13px] font-semibold text-[#8592ad]">
             {say('Points', 'النقاط')}
             <NumberField
               value={task.points}
@@ -208,7 +184,7 @@ const TaskEditor: React.FC<{
                     type="button"
                     onClick={() => patch({ correctIndex: oi })}
                     title={correct ? say('Correct answer', 'الإجابة الصحيحة') : say('Mark as correct', 'تحديد إجابة صحيحة')}
-                    className={`flex-shrink-0 transition-colors ${correct ? 'text-[#00a859]' : 'text-[#7c8aa6] hover:text-[#9aa5bf]'}`}
+                    className={`flex-shrink-0 transition-colors ${correct ? 'text-[#00a859]' : 'text-[#9aa5bf] hover:text-[#9aa5bf]'}`}
                   >
                     {correct ? <CheckCircle2 size={18} /> : <Circle size={18} />}
                   </button>
@@ -242,7 +218,7 @@ const TaskEditor: React.FC<{
               <button
                 type="button"
                 onClick={() => patch({ options: [...options, ''] })}
-                className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-[#8592ad] transition-colors hover:text-[#00a859]"
+                className="flex items-center gap-1.5 px-2 py-1 text-[13px] font-medium text-[#8592ad] transition-colors hover:text-[#00a859]"
               >
                 <Plus size={12} /> {say('Add option', 'إضافة خيار')}
               </button>
@@ -260,7 +236,7 @@ const TaskEditor: React.FC<{
             />
             {task.kind === 'flag' ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex items-center gap-2 text-[11px] text-[#9aa5bf]">
+                <label className="flex items-center gap-2 text-[13px] text-[#9aa5bf]">
                   <input
                     type="checkbox"
                     checked={task.caseSensitive === true}
@@ -291,7 +267,7 @@ const TaskEditor: React.FC<{
       </div>
 
       {steps.length > 0 && (
-        <label className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-[#8592ad]">
+        <label className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-[#8592ad]">
           {say('Examines', 'يختبر')}
           <select
             value={task.stepKey ?? ''}
@@ -319,10 +295,9 @@ const VersionEditor: React.FC<{
   steps: PathStep[];
   isAdmin: boolean;
   say: Say;
-  mdLang: 'en' | 'ar';
-  onMdLang: (lang: 'en' | 'ar') => void;
+  editing: EditingLanguage;
   onChange: (version: ExamVersion) => void;
-}> = ({ version, kind, steps, isAdmin, say, mdLang, onMdLang, onChange }) => {
+}> = ({ version, kind, steps, isAdmin, say, editing, onChange }) => {
   const patch = (p: Partial<ExamVersion>) => onChange({ ...version, ...p });
   const addTask = (taskKind: ExamTaskKind) => patch({ tasks: [...version.tasks, newExamTask(taskKind)] });
 
@@ -330,16 +305,17 @@ const VersionEditor: React.FC<{
     <div className="space-y-5">
       {kind === 'practical' && (
         <>
-          <div>
-            <span className={labelCls}>{say('The brief', 'الموجز')}</span>
-            <p className={`${hintCls} mb-2`}>
-              {say(
-                'The scenario, the scope and the rules of engagement, in markdown. Shown once the attempt starts.',
-                'السيناريو والنطاق وقواعد الاشتباك بصيغة ماركداون. يظهر بعد بدء المحاولة.'
-              )}
-            </p>
-            <BilingualMarkdown value={version.brief} onChange={(brief) => patch({ brief })} lang={mdLang} onLangChange={onMdLang} />
-          </div>
+          <LocalizedMarkdownField
+            label={say('The brief', 'الموجز')}
+            hint={say(
+              'The scenario, the scope and the rules of engagement, in markdown. Shown once the attempt starts.',
+              'السيناريو والنطاق وقواعد الاشتباك بصيغة ماركداون. يظهر بعد بدء المحاولة.'
+            )}
+            value={version.brief}
+            onChange={(brief) => patch({ brief })}
+            editing={editing}
+            placeholder={BODY_HINT}
+          />
 
           <div>
             <span className={labelCls}>{say('Targets', 'الأهداف')}</span>
@@ -382,7 +358,7 @@ const VersionEditor: React.FC<{
                         className={`${inputCls} font-mono disabled:opacity-60 ${bad ? '!border-red-500/60' : ''}`}
                       />
                       {bad && (
-                        <p className="mt-1 text-[11px] text-red-400">
+                        <p className="mt-1 text-[13px] text-red-400">
                           {say('Not an IP address or a hostname.', 'ليس عنوان IP ولا اسم نطاق.')}
                         </p>
                       )}
@@ -503,7 +479,7 @@ const VersionEditor: React.FC<{
       <div>
         <span className={labelCls}>
           {kind === 'theory' ? say('Question bank', 'بنك الأسئلة') : say('Tasks', 'المهام')}{' '}
-          <span className="font-normal text-[#7c8aa6]" dir="ltr">
+          <span className="font-normal text-[#9aa5bf]" dir="ltr">
             ({version.tasks.length})
           </span>
         </span>
@@ -549,13 +525,12 @@ const SectionEditor: React.FC<{
   steps: PathStep[];
   isAdmin: boolean;
   say: Say;
-  mdLang: 'en' | 'ar';
-  onMdLang: (lang: 'en' | 'ar') => void;
+  editing: EditingLanguage;
   onToggle: () => void;
   onChange: (section: ExamSection) => void;
   onMove: (dir: -1 | 1) => void;
   onRemove: () => void;
-}> = ({ section, index, count, open, steps, isAdmin, say, mdLang, onMdLang, onToggle, onChange, onMove, onRemove }) => {
+}> = ({ section, index, count, open, steps, isAdmin, say, editing, onToggle, onChange, onMove, onRemove }) => {
   const [versionIndex, setVersionIndex] = useState(0);
   const current = Math.min(versionIndex, section.versions.length - 1);
   const version = section.versions[current];
@@ -584,7 +559,7 @@ const SectionEditor: React.FC<{
           maxLength={EXAM_LIMITS.label}
           className={`${inputCls} min-w-0 flex-1 !py-1.5 font-semibold`}
         />
-        <span className="hidden flex-shrink-0 text-[11px] font-semibold sm:inline" style={{ color: accent }}>
+        <span className="hidden flex-shrink-0 text-[13px] font-semibold sm:inline" style={{ color: accent }}>
           {practical ? say('Practical', 'عملي') : say('Theory', 'نظري')}
         </span>
         <div className="flex flex-shrink-0 items-center gap-0.5">
@@ -639,7 +614,7 @@ const SectionEditor: React.FC<{
                       onChange({ ...section, versions: section.versions.filter((_, vi) => vi !== current) });
                       setVersionIndex(0);
                     }}
-                    className="ms-auto inline-flex items-center gap-1 text-[11px] font-medium text-[#8592ad] hover:text-red-400"
+                    className="ms-auto inline-flex items-center gap-1 text-[13px] font-medium text-[#8592ad] hover:text-red-400"
                   >
                     <Trash2 size={12} /> {say('Remove this version', 'حذف هذه النسخة')}
                   </button>
@@ -685,8 +660,7 @@ const SectionEditor: React.FC<{
             steps={steps}
             isAdmin={isAdmin}
             say={say}
-            mdLang={mdLang}
-            onMdLang={onMdLang}
+            editing={editing}
             onChange={(next) => onChange({ ...section, versions: section.versions.map((v, vi) => (vi === current ? next : v)) })}
           />
         </div>
@@ -707,12 +681,13 @@ interface ExamEditorProps {
   problem: string | null;
   /** Attempts being sat right now, when known. */
   activeAttempts?: number;
+  /** The language the editor is on. */
+  editing: EditingLanguage;
 }
 
-const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, isAdmin, problem, activeAttempts }) => {
+const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, isAdmin, problem, activeAttempts, editing }) => {
   const { isArabic } = useLang();
   const say: Say = (en, ar) => (isArabic ? ar : en);
-  const [mdLang, setMdLang] = useState<'en' | 'ar'>('en');
   const [open, setOpen] = useState<Set<string>>(() => new Set());
 
   const patch = (p: Partial<PathExam>) => onChange({ ...exam, ...p });
@@ -745,17 +720,15 @@ const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, i
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#f3f6ff]">
-            <ShieldCheck size={15} className="text-[#00a859]" /> {say('Final exam', 'الاختبار النهائي')}
-          </h3>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#8592ad]">
+          <h2 className="text-base font-semibold text-[#f3f6ff]">{say('Final exam', 'الاختبار النهائي')}</h2>
+          <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-[#9aa5bf]">
             {say(
               'The last stop of the path. It opens only to someone who has finished every step, is sat against the clock, and is marked on the server. Answers are never sent to a browser.',
               'المحطة الأخيرة في المسار. يُفتح فقط لمن أنهى كل الخطوات، ويُؤدّى ضمن وقت محدد، ويُصحَّح على الخادم. لا تُرسل الإجابات إلى المتصفح أبدًا.'
             )}
           </p>
         </div>
-        <Switch on={exam.enabled} onChange={(enabled) => patch({ enabled })} label={say('Final exam', 'الاختبار النهائي')} />
+        <Toggle on={exam.enabled} onChange={(enabled) => patch({ enabled })} label={say('Final exam', 'الاختبار النهائي')} />
       </div>
 
       {(exam.enabled || exam.sections.length > 0) && (
@@ -828,7 +801,7 @@ const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, i
               />
             </div>
             <label className="flex items-center gap-3 rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2">
-              <Switch on={exam.paused === true} onChange={(paused) => patch({ paused })} label={say('Paused', 'متوقف مؤقتًا')} />
+              <Toggle on={exam.paused === true} onChange={(paused) => patch({ paused })} label={say('Paused', 'متوقف مؤقتًا')} />
               <span className="text-xs text-[#d2d7e3]">
                 <span className="block font-semibold">{say('Paused', 'متوقف مؤقتًا')}</span>
                 <span className="text-[#8592ad]">{say('No new attempts, e.g. while a target is down', 'لا محاولات جديدة، مثلًا أثناء توقف الهدف')}</span>
@@ -847,16 +820,17 @@ const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, i
           )}
 
           {/* Rules */}
-          <div>
-            <span className={labelCls}>{say('Exam rules', 'قواعد الاختبار')}</span>
-            <p className={`${hintCls} mb-2`}>
-              {say(
-                'Shown before the clock starts, under the standard rules every exam carries. What is allowed, what is in scope, what to do if something breaks.',
-                'تظهر قبل بدء الوقت، تحت القواعد الموحدة لكل اختبار. ما المسموح، وما ضمن النطاق، وما العمل عند حدوث عطل.'
-              )}
-            </p>
-            <BilingualMarkdown value={exam.rules} onChange={(rules) => patch({ rules })} lang={mdLang} onLangChange={setMdLang} />
-          </div>
+          <LocalizedMarkdownField
+            label={say('Exam rules', 'قواعد الاختبار')}
+            hint={say(
+              'Shown before the clock starts, under the standard rules every exam carries. What is allowed, what is in scope, what to do if something breaks.',
+              'تظهر قبل بدء الوقت، تحت القواعد الموحدة لكل اختبار. ما المسموح، وما ضمن النطاق، وما العمل عند حدوث عطل.'
+            )}
+            value={exam.rules}
+            onChange={(rules) => patch({ rules })}
+            editing={editing}
+            placeholder={BODY_HINT}
+          />
 
           {/* Sections */}
           <div>
@@ -872,8 +846,7 @@ const ExamEditor: React.FC<ExamEditorProps> = ({ value: exam, onChange, steps, i
                   steps={steps}
                   isAdmin={isAdmin}
                   say={say}
-                  mdLang={mdLang}
-                  onMdLang={setMdLang}
+                  editing={editing}
                   onToggle={() => toggle(section.id)}
                   onChange={(next) => patch({ sections: exam.sections.map((s, j) => (j === si ? next : s)) })}
                   onMove={(dir) => moveSection(si, dir)}

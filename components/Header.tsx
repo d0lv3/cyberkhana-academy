@@ -1,6 +1,6 @@
 import React from 'react';
 import { LogOut, Globe, HelpCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from './ui/BrandLogo';
 import Avatar from './ui/Avatar';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,11 +8,14 @@ import { useLang } from '../contexts/LangContext';
 import { useXp } from '../services/xpService';
 import { levelColor } from './ui/LevelBadge';
 import { startTour } from '../services/tourService';
+import { StudioMark } from './creators/studio/StudioMark';
+import { isStudioPath } from './creators/studio/studioTypes';
 
 const Header: React.FC = () => {
   const { user, logout } = useAuth();
   const { lang, setLang } = useLang();
   const { xp, level } = useXp();
+  const { pathname } = useLocation();
 
   return (
     <header className="app-header flex-shrink-0 bg-[#0d1117]/95 border-b border-[#1e293b] backdrop-blur-md sticky top-0 z-30">
@@ -24,6 +27,14 @@ const Header: React.FC = () => {
           <Link to="/dashboard" aria-label="CyberKhana Academy" className="md:hidden inline-flex items-center justify-center touch:min-h-tap touch:min-w-tap">
             <BrandLogo variant="mark" loading="eager" className="h-7 w-7 object-contain" />
           </Link>
+          {/* In the Studio, its name stands beside the logo here too. A wider
+              screen has it in the sidebar. */}
+          {isStudioPath(pathname) && (
+            <Link to="/creators" className="flex items-center gap-3 md:hidden">
+              <span aria-hidden className="h-7 w-px bg-[#263248]" />
+              <StudioMark compact />
+            </Link>
+          )}
         </div>
 
         {/* Spacer on desktop */}

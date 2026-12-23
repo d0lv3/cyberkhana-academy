@@ -72,7 +72,7 @@ const ModuleLanguagesField: React.FC<ModuleLanguagesFieldProps> = ({ value, onCh
                 onChange={() => choose(option.id)}
               />
               <span className={`block text-xs font-bold ${on ? 'text-[#00a859]' : 'text-[#d2d7e3]'}`}>{option.title}</span>
-              <span className="mt-0.5 block text-[11px] leading-relaxed text-[#8592ad]">{option.body}</span>
+              <span className="mt-0.5 block text-[12px] leading-relaxed text-[#8592ad]">{option.body}</span>
             </label>
           );
         })}
@@ -97,7 +97,7 @@ const ModuleLanguagesField: React.FC<ModuleLanguagesFieldProps> = ({ value, onCh
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#8592ad]">
+          <span className="text-[12px] text-[#8592ad]">
             {tr(
               'This one has to be complete. Wherever the other is missing, learners are shown this one.',
               'هذه يجب أن تكتمل. وحيثما نقصت الأخرى يرى المتعلّمون هذه.'
@@ -105,7 +105,7 @@ const ModuleLanguagesField: React.FC<ModuleLanguagesFieldProps> = ({ value, onCh
           </span>
         </div>
       ) : (
-        <p className="mt-2 text-[11px] leading-relaxed text-[#8592ad]">
+        <p className="mt-2 text-[12px] leading-relaxed text-[#8592ad]">
           {tr(
             'Anything already written in the other language stays in the Studio, and comes back if you add that language again. It is not shown to learners.',
             'ما كُتب باللغة الأخرى يبقى في الاستوديو ويعود إن أضفت تلك اللغة من جديد، ولا يظهر للمتعلّمين.'

@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   ExternalLink,
 } from 'lucide-react';
+import { confirmDialog } from '../ui/ConfirmHost';
 import EnhancedCard from '../ui/EnhancedCard';
 import Button from '../ui/EnhancedButton';
 import DynamicList from './DynamicList';
@@ -35,7 +36,7 @@ import {
 } from '../../services/labTypes';
 import { pairOf, pickText, type Pair } from '../../services/contentLang';
 import { servedLab } from '../../services/moduleLocalize';
-import { LocalizedInput, nativeName, useTr, type EditingLanguage } from './module-editor/fields';
+import { fieldCls, LocalizedInput, nativeName, useTr, type EditingLanguage } from './module-editor/fields';
 import LocalizedMarkdownField from './module-editor/LocalizedMarkdownField';
 
 interface LabEditorProps {
@@ -49,15 +50,11 @@ interface LabEditorProps {
   openLabId?: string | null;
 }
 
-const inputCls =
-  'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#f3a43a]/50 transition-colors placeholder:text-[#7c8aa6]';
+const inputCls = fieldCls;
 
-const labelCls = 'block text-xs font-semibold text-[#9aa5bf] mb-1.5';
+const labelCls = 'block text-[13px] font-semibold text-[#b4bcd0] mb-1.5';
 
-const sectionHeadCls =
-  'flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8592ad]';
-
-const amberFocus = 'focus:border-[#f3a43a]/50';
+const sectionHeadCls = 'flex items-center gap-2 text-[13px] font-semibold text-[#b4bcd0]';
 
 const emptySimulation = (): NetworkSimulation => ({
   id: labUid('sim'),
@@ -85,7 +82,6 @@ const LinkRow: React.FC<{ link: LabLink; onChange: (l: LabLink) => void; editing
         onChange={(next) => onChange({ ...link, label: next.en, labelAr: next.ar })}
         editing={editing}
         placeholder={{ en: 'Button text, e.g. Open the room on TryHackMe', ar: 'نص الزر، مثل: افتح الغرفة على TryHackMe' }}
-        inputClassName={amberFocus}
       />
       <input
         type="url"
@@ -98,7 +94,7 @@ const LinkRow: React.FC<{ link: LabLink; onChange: (l: LabLink) => void; editing
         }`}
       />
       {trimmed && !valid && (
-        <p className="flex items-center gap-1.5 text-[11px] text-red-400">
+        <p className="flex items-center gap-1.5 text-[13px] text-red-400">
           <AlertTriangle size={11} />
           {tr(
             "Needs a full https:// address. Links that aren't http or https are dropped on save.",
@@ -107,7 +103,7 @@ const LinkRow: React.FC<{ link: LabLink; onChange: (l: LabLink) => void; editing
         </p>
       )}
       {valid && (
-        <p className="flex items-center gap-1.5 text-[11px] text-[#7c8aa6]">
+        <p className="flex items-center gap-1.5 text-[13px] text-[#7c8aa6]">
           <ExternalLink size={11} className="rtl-flip" />
           <span>
             {tr('Students see', 'يرى الطلاب')}{' '}
@@ -131,7 +127,7 @@ const FlagRow: React.FC<{ flag: LabFlag; index: number; onChange: (f: LabFlag) =
   return (
     <div className="space-y-2">
       {/* Numbered the way students see them, so the two can be matched up. */}
-      <p className="text-[11px] font-bold uppercase tracking-wider text-[#8592ad]">
+      <p className="text-[13px] font-bold uppercase tracking-wider text-[#8592ad]">
         {tr(`Answer ${index + 1}`, `الإجابة ${index + 1}`)}
       </p>
       <LocalizedInput
@@ -140,7 +136,6 @@ const FlagRow: React.FC<{ flag: LabFlag; index: number; onChange: (f: LabFlag) =
         onChange={(next) => onChange({ ...flag, label: next.en, labelAr: next.ar })}
         editing={editing}
         placeholder={{ en: "What to look for, e.g. The resolver's IP address", ar: 'المطلوب إيجاده، مثل: عنوان IP لخادم الأسماء' }}
-        inputClassName={amberFocus}
       />
       {/* One answer, whichever language the question was read in. */}
       <input
@@ -158,7 +153,6 @@ const FlagRow: React.FC<{ flag: LabFlag; index: number; onChange: (f: LabFlag) =
         onChange={(next) => onChange({ ...flag, hint: next.en, hintAr: next.ar })}
         editing={editing}
         placeholder={{ en: 'Hint (optional)', ar: 'تلميح (اختياري)' }}
-        inputClassName={amberFocus}
       />
       {/* The empty box already suggests the shape of whatever is typed above,
           and says khana{...} when that is a flag. This is for the times that is
@@ -174,7 +168,7 @@ const FlagRow: React.FC<{ flag: LabFlag; index: number; onChange: (f: LabFlag) =
         dir="ltr"
         className={`${inputCls} font-mono text-xs`}
       />
-      <label className="flex w-fit cursor-pointer items-center gap-2 text-[11px] text-[#8592ad]">
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-[#8592ad]">
         <input
           type="checkbox"
           checked={!!flag.caseSensitive}
@@ -211,7 +205,6 @@ const LabEditor: React.FC<LabEditorProps> = ({
   const tr = useTr();
   const { lang } = editing;
   const [openId, setOpenId] = useState<string | null>(openLabId ?? labs[0]?.id ?? null);
-  const [simLang, setSimLang] = useState<'en' | 'ar'>(lang);
 
   useEffect(() => {
     if (openLabId) setOpenId(openLabId);
@@ -232,7 +225,31 @@ const LabEditor: React.FC<LabEditorProps> = ({
   const updateLab = (id: string, patch: Partial<ModuleLab>) =>
     onChange(labs.map((l) => (l.id === id ? { ...l, ...patch } : l)));
 
-  const removeLab = (id: string) => onChange(labs.filter((l) => l.id !== id));
+  /* A draft saves itself, so there is no unsaved copy to go back to. */
+  const removeLab = async (lab: ModuleLab) => {
+    const worked = !!lab.brief.en.trim() || !!lab.brief.ar.trim() || lab.links.length > 0 || lab.files.length > 0 || !!lab.simulation;
+    const name = pickText(pairOf(lab.title, lab.titleAr), lang) || tr('Untitled lab', 'مختبر بلا عنوان');
+    if (
+      worked &&
+      !(await confirmDialog({
+        title: tr(`Delete "${name}"?`, `حذف «${name}»؟`),
+        message: tr('Its brief, links, files and answers go with it.', 'سيُحذف معه وصفه وروابطه وملفاته وإجاباته.'),
+        confirmLabel: tr('Delete', 'حذف'),
+        cancelLabel: tr('Keep it', 'إبقاؤه'),
+      }))
+    )
+      return;
+    onChange(labs.filter((l) => l.id !== lab.id));
+  };
+  const removeSimulation = async (id: string) => {
+    const ok = await confirmDialog({
+      title: tr('Remove the simulation?', 'إزالة المحاكاة؟'),
+      message: tr('Its devices and steps are deleted from this lab.', 'ستُحذف أجهزتها وخطواتها من هذا المختبر.'),
+      confirmLabel: tr('Remove', 'إزالة'),
+      cancelLabel: tr('Keep it', 'إبقاؤها'),
+    });
+    if (ok) updateLab(id, { simulation: undefined });
+  };
 
   /* ── Nothing here yet ── */
   if (labs.length === 0) {
@@ -281,7 +298,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
         return (
           <div
             key={lab.id}
-            className="overflow-hidden rounded-xl border border-[#263248] bg-[#0b1019]"
+            className="overflow-clip rounded-xl border border-[#263248] bg-[#0b1019]"
           >
             {/* ── Lab header ── */}
             <div className="flex items-center gap-3 px-4 py-3">
@@ -299,13 +316,13 @@ const LabEditor: React.FC<LabEditorProps> = ({
                   <span className="block truncate text-sm font-bold text-[#f3f6ff]">
                     <bdi>{pickText(pairOf(lab.title, lab.titleAr), lang) || tr('Untitled lab', 'مختبر بلا عنوان')}</bdi>
                   </span>
-                  <span className="block truncate text-[11px] text-[#8592ad]">{summary.join(' · ')}</span>
+                  <span className="block truncate text-[13px] text-[#8592ad]">{summary.join(tr(', ', '، '))}</span>
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => removeLab(lab.id)}
-                className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[#263248] px-3 py-1.5 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
+                onClick={() => void removeLab(lab)}
+                className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-[#263248] px-3 py-1.5 text-[13px] font-semibold text-[#9aa5bf] transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
               >
                 <Trash2 size={12} /> {tr('Remove', 'إزالة')}
               </button>
@@ -325,7 +342,6 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           onChange={(next) => updateLab(lab.id, { title: next.en, titleAr: next.ar })}
                           editing={editing}
                           placeholder={{ en: 'e.g. Capture the DNS handshake', ar: 'مثل: التقط مصافحة DNS' }}
-                          inputClassName={amberFocus}
                         />
                       </div>
                       <div>
@@ -369,7 +385,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           </option>
                         ))}
                       </select>
-                      <p className="mt-1.5 text-[11px] text-[#8592ad]">
+                      <p className="mt-1.5 text-[13px] text-[#8592ad]">
                         {tr(
                           'Labs are a stop in the course sidebar, so students reach one by working through the module rather than hunting for it.',
                           'المختبر محطة في القائمة الجانبية للوحدة، فيصل إليه الطلاب أثناء تقدّمهم فيها دون أن يبحثوا عنه.'
@@ -386,7 +402,6 @@ const LabEditor: React.FC<LabEditorProps> = ({
                         en: "e.g. You'll need Wireshark and a free TryHackMe account",
                         ar: 'مثل: ستحتاج إلى Wireshark وحساب مجاني على TryHackMe',
                       }}
-                      inputClassName={amberFocus}
                     />
 
                     {/* Objectives */}
@@ -412,11 +427,10 @@ const LabEditor: React.FC<LabEditorProps> = ({
                             onChange={change}
                             editing={editing}
                             placeholder={{ en: 'e.g. Filter the capture down to port 53', ar: 'مثل: صفِّ الالتقاط على المنفذ 53' }}
-                            inputClassName={amberFocus}
                           />
                         )}
                       />
-                      <p className="mt-1.5 text-[11px] text-[#8592ad]">
+                      <p className="mt-1.5 text-[13px] text-[#8592ad]">
                         {tr(
                           'Students tick these off as they work. On a lab that is mostly a link out, this is the only thing in the page they touch.',
                           'يؤشّر الطلاب على هذه الأهداف أثناء العمل. وفي مختبر أغلبه رابط خارجي، هي كل ما يتعاملون معه في الصفحة.'
@@ -451,7 +465,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           <LinkRow link={item} onChange={change} editing={editing} />
                         )}
                       />
-                      <p className="mt-1.5 text-[11px] text-[#8592ad]">
+                      <p className="mt-1.5 text-[13px] text-[#8592ad]">
                         {tr(
                           'The first link becomes the main button. Students always see the host it leads to before they click.',
                           'يصبح الرابط الأول الزر الرئيسي. ويرى الطلاب دائمًا الموقع الذي يقود إليه قبل أن ينقروا.'
@@ -491,7 +505,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           >
                             {tr('A finish button', 'زر إنهاء')}
                           </span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed text-[#8592ad]">
+                          <span className="mt-0.5 block text-[13px] leading-relaxed text-[#8592ad]">
                             {tr('Students say when they are done. Nothing to check.', 'يعلن الطلاب انتهاءهم. لا شيء يُتحقَّق منه.')}
                           </span>
                         </button>
@@ -519,7 +533,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           >
                             {tr('Answers to bring back', 'إجابات يعودون بها')}
                           </span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed text-[#8592ad]">
+                          <span className="mt-0.5 block text-[13px] leading-relaxed text-[#8592ad]">
                             {tr(
                               'Flags, or answers to questions about what they found. All correct finishes the lab.',
                               'أعلام، أو إجابات عن أسئلة حول ما وجدوه. يكتمل المختبر عند صحتها كلها.'
@@ -542,7 +556,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                               <FlagRow flag={item} index={i} onChange={change} editing={editing} />
                             )}
                           />
-                          <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#8592ad]">
+                          <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-relaxed text-[#8592ad]">
                             <AlertTriangle size={11} className="mt-0.5 flex-shrink-0 text-[#f3a43a]" />
                             <span>
                               {tr(
@@ -558,13 +572,13 @@ const LabEditor: React.FC<LabEditorProps> = ({
 
                   {/* ── RIGHT: exactly what students get ── */}
                   <div className="min-w-0">
-                    <EnhancedCard padding="none" className="sticky top-4 overflow-hidden">
+                    <EnhancedCard padding="none" className="overflow-hidden xl:sticky xl:top-[118px]">
                       <div className="flex items-center gap-2 border-b border-[#263248] bg-[#0b1019] px-4 py-3">
                         <Eye size={13} className="text-[#8592ad]" />
                         <span className="text-xs font-bold text-[#8592ad]">
                           {tr('What a learner sees', 'ما يراه المتعلّم')}
                         </span>
-                        <span className="ms-auto text-[11px] font-semibold text-[#8592ad]" lang={lang}>
+                        <span className="ms-auto text-[13px] font-semibold text-[#8592ad]" lang={lang}>
                           {nativeName(lang)}
                         </span>
                       </div>
@@ -588,7 +602,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                           <p className="text-xs font-bold text-[#f3f6ff]">
                             {tr('Add a network simulation', 'أضف محاكاة شبكة')}
                           </p>
-                          <p className="text-[11px] text-[#8592ad]">
+                          <p className="text-[13px] text-[#8592ad]">
                             {tr(
                               'The one part of a lab that runs here. Use it when the topic is better shown than described, packets moving through a topology, a handshake step by step.',
                               'الجزء الوحيد من المختبر الذي يعمل هنا. استخدمها حين يكون عرض الموضوع أوضح من وصفه، كحركة الحزم في مخطط الشبكة أو مصافحة خطوة بخطوة.'
@@ -614,7 +628,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                             <p className="text-xs font-bold text-[#f3f6ff]">
                               {tr('This lab has a simulation', 'في هذا المختبر محاكاة')}
                             </p>
-                            <p className="text-[11px] text-[#8592ad]">
+                            <p className="text-[13px] text-[#8592ad]">
                               {tr(
                                 'It sits in the lab page, and students can open it full screen.',
                                 'تظهر في صفحة المختبر، ويستطيع الطلاب فتحها بملء الشاشة.'
@@ -624,8 +638,8 @@ const LabEditor: React.FC<LabEditorProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => updateLab(lab.id, { simulation: undefined })}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-3 py-1.5 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
+                          onClick={() => void removeSimulation(lab.id)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-3 py-1.5 text-[13px] font-semibold text-[#9aa5bf] transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
                         >
                           <Trash2 size={12} /> {tr('Remove the simulation', 'أزل المحاكاة')}
                         </button>
@@ -635,10 +649,9 @@ const LabEditor: React.FC<LabEditorProps> = ({
                         <SimulationBuilder
                           value={lab.simulation!}
                           onChange={(simulation) => updateLab(lab.id, { simulation })}
-                          lang={simLang}
-                          onLangChange={setSimLang}
+                          lang={lang}
                         />
-                        <EnhancedCard padding="none" className="sticky top-4 overflow-hidden">
+                        <EnhancedCard padding="none" className="overflow-hidden xl:sticky xl:top-[118px]">
                           <div className="flex items-center gap-2 border-b border-[#263248] bg-[#0b1019] px-4 py-3">
                             <Eye size={13} className="text-[#8592ad]" />
                             <span className="text-xs font-bold text-[#8592ad]">
@@ -654,7 +667,7 @@ const LabEditor: React.FC<LabEditorProps> = ({
                               <div className="h-[520px]">
                                 <NetworkSimulator
                                   simulation={lab.simulation!}
-                                  lang={simLang}
+                                  lang={lang}
                                   onNodeMove={(id, x, y) =>
                                     updateLab(lab.id, {
                                       simulation: {

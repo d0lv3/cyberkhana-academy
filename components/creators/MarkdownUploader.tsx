@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Upload, FileText, Edit3, ImagePlus, Loader2, AlertTriangle, Shapes } from 'lucide-react';
+import { Upload, ImagePlus, Loader2, AlertTriangle, Shapes } from 'lucide-react';
 import { api } from '../../services/api';
+import { confirmDialog } from '../ui/ConfirmHost';
 import { useLang } from '../../contexts/LangContext';
 
 interface MarkdownUploaderProps {
@@ -17,9 +18,7 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
   dir = 'ltr',
 }) => {
   const { isArabic } = useLang();
-  const [mode, setMode] = useState<'editor' | 'upload'>('editor');
   const [isDragging, setIsDragging] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -31,7 +30,7 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
   const insertSnippet = useCallback(
     (snippet: string) => {
       const textarea = textareaRef.current;
-      if (textarea && mode === 'editor') {
+      if (textarea) {
         const start = textarea.selectionStart ?? value.length;
         const end = textarea.selectionEnd ?? value.length;
         const before = value.slice(0, start);
@@ -42,7 +41,7 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
         onChange(`${value}${value && !value.endsWith('\n') ? '\n\n' : ''}${snippet}\n`);
       }
     },
-    [mode, onChange, value]
+    [onChange, value]
   );
 
   /** Upload a raster image to the server and insert markdown at the caret. */
@@ -96,34 +95,56 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
     [insertSnippet, isArabic]
   );
 
+  /** A text file becomes the text. What is already written is not lost to a
+   *  file dropped by mistake: replacing it is asked about first. */
   const handleFile = useCallback(
-    (file: File) => {
-      if (!file.name.endsWith('.md') && !file.name.endsWith('.markdown') && !file.name.endsWith('.txt')) {
+    async (file: File) => {
+      setImageError(null);
+      if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+        setImageError(isArabic ? 'اختر ملف .md أو .txt.' : 'Choose a .md or .txt file.');
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
+      try {
+        const text = await file.text();
+        if (
+          value.trim() &&
+          value !== text &&
+          !(await confirmDialog({
+            title: isArabic ? 'استبدال النص المكتوب؟' : 'Replace what is written?',
+            message: isArabic
+              ? `سيحل محتوى ${file.name} محل النص الحالي كله.`
+              : `Everything in ${file.name} takes the place of the text here now.`,
+            confirmLabel: isArabic ? 'استبدال' : 'Replace',
+            cancelLabel: isArabic ? 'إلغاء' : 'Cancel',
+            tone: 'default',
+          }))
+        )
+          return;
         onChange(text);
-        setFileName(file.name);
-        setMode('editor'); // Switch to editor so they can see/edit the content
-      };
-      reader.readAsText(file);
+      } catch {
+        setImageError(isArabic ? 'تعذرت قراءة الملف.' : 'Could not read that file.');
+      }
     },
-    [onChange]
+    [onChange, value, isArabic]
   );
 
+  /** Whatever is dropped goes where the button for it would have put it. */
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
-      e.preventDefault();
       setIsDragging(false);
       const file = e.dataTransfer.files[0];
-      if (file) handleFile(file);
+      if (!file) return;
+      e.preventDefault();
+      if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) void handleSvgFile(file);
+      else if (file.type.startsWith('image/')) void handleImageFile(file);
+      else void handleFile(file);
     },
-    [handleFile]
+    [handleFile, handleImageFile, handleSvgFile]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
+    // Text being moved about inside the box is the browser's to handle.
+    if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
     setIsDragging(true);
   }, []);
@@ -135,62 +156,42 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
   const handleFileInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (file) handleFile(file);
+      if (file) void handleFile(file);
+      e.target.value = '';
     },
     [handleFile]
   );
 
+  const tool =
+    'inline-flex min-h-[40px] touch:min-h-tap items-center gap-2 rounded-[10px] border border-[#263248] px-3 text-[13px] font-semibold text-[#b4bcd0] outline-none transition-colors hover:border-[#354562] hover:bg-[#182235] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859] disabled:opacity-50';
+
   return (
-    <div className="flex flex-col gap-2">
-      {/* Mode tabs */}
-      <div className="creator-toolbar flex flex-wrap max-w-full items-center gap-1 bg-[#0b1019] rounded-lg p-1 w-fit">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => setMode('editor')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            mode === 'editor'
-              ? 'bg-[#1a2332] text-[#f3f6ff] border border-[#263248]'
-              : 'text-[#8592ad] hover:text-[#d2d7e3]'
-          }`}
+          onClick={() => fileInputRef.current?.click()}
+          className={tool}
+          title={isArabic ? 'استخدم نص ملف .md أو .txt' : 'Use the text of a .md or .txt file'}
         >
-          <Edit3 size={12} /> {isArabic ? 'المحرر' : 'Editor'}
+          <Upload size={15} aria-hidden /> {isArabic ? 'رفع ملف' : 'Upload a file'}
         </button>
-        <button
-          type="button"
-          onClick={() => setMode('upload')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            mode === 'upload'
-              ? 'bg-[#1a2332] text-[#f3f6ff] border border-[#263248]'
-              : 'text-[#8592ad] hover:text-[#d2d7e3]'
-          }`}
-        >
-          <Upload size={12} /> {isArabic ? 'رفع ملف' : 'Upload'}
-        </button>
-        {fileName && (
-          <span className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-[#00a859]">
-            <FileText size={10} /> {fileName}
-          </span>
-        )}
+        <input ref={fileInputRef} type="file" accept=".md,.markdown,.txt" onChange={handleFileInput} className="hidden" />
 
         {/* Two ways to put a picture in a lesson, because the two need
             different handling end to end: a photo or screenshot is uploaded
             and linked, while a diagram drawn as SVG is embedded inline and
             never leaves the browser. The author picks whichever their picture
             actually is. */}
-        <span className="w-px h-4 bg-[#263248] mx-0.5" />
         <button
           type="button"
           disabled={imageUploading}
           onClick={() => imageInputRef.current?.click()}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-[#8592ad] hover:text-[#9fef00] transition-colors disabled:opacity-50"
+          className={tool}
           title={isArabic ? 'ارفع صورة بصيغة PNG أو JPEG أو WebP أو GIF، بحد أقصى 2 ميغابايت' : 'Upload an image (PNG, JPEG, WebP, GIF, max 2 MB)'}
         >
-          {imageUploading ? (
-            <Loader2 size={12} className="animate-spin" />
-          ) : (
-            <ImagePlus size={12} />
-          )}
-          {imageUploading ? (isArabic ? 'جارٍ الرفع…' : 'Uploading…') : (isArabic ? 'إدراج صورة' : 'Insert Image')}
+          {imageUploading ? <Loader2 size={15} aria-hidden className="animate-spin" /> : <ImagePlus size={15} aria-hidden />}
+          {imageUploading ? (isArabic ? 'جارٍ الرفع' : 'Uploading') : isArabic ? 'إدراج صورة' : 'Insert image'}
         </button>
         <input
           ref={imageInputRef}
@@ -203,14 +204,13 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
             e.target.value = '';
           }}
         />
-
         <button
           type="button"
           onClick={() => svgInputRef.current?.click()}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-[#8592ad] hover:text-[#9fef00] transition-colors"
+          className={tool}
           title={isArabic ? 'أدرج مخطط SVG بحد أقصى 64 كيلوبايت داخل الدرس؛ لن يُرفع الملف.' : 'Embed an SVG diagram (max 64 KB). Stays inside the lesson, nothing is uploaded.'}
         >
-          <Shapes size={12} /> {isArabic ? 'إدراج SVG' : 'Insert SVG'}
+          <Shapes size={15} aria-hidden /> {isArabic ? 'إدراج SVG' : 'Insert SVG'}
         </button>
         <input
           ref={svgInputRef}
@@ -226,60 +226,26 @@ const MarkdownUploader: React.FC<MarkdownUploaderProps> = ({
       </div>
 
       {imageError && (
-        <p className="flex items-center gap-1.5 text-[11px] text-red-400">
-          <AlertTriangle size={11} /> {imageError}
+        <p role="alert" className="flex items-center gap-1.5 text-[13px] text-red-400">
+          <AlertTriangle size={14} aria-hidden className="flex-shrink-0" /> {imageError}
         </p>
       )}
 
-      {/* Content */}
-      {mode === 'editor' ? (
-        <textarea
-          ref={textareaRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={isArabic && placeholder === 'Write your markdown content here...' ? 'اكتب محتوى Markdown هنا…' : placeholder}
-          aria-label={dir === 'rtl' ? 'محتوى الدرس بالعربية' : 'Lesson markdown content'}
-          className={`w-full min-h-[300px] bg-[#0a0f18] border border-[#263248] rounded-lg px-4 py-3 text-sm text-[#c4cad6] ${dir === 'rtl' ? 'font-sans leading-7' : 'font-mono'} resize-y focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6] custom-scrollbar`}
-          spellCheck={false}
-          dir={dir}
-        />
-      ) : (
-        <div
-          onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onClick={() => fileInputRef.current?.click()}
-          className={`flex flex-col items-center justify-center gap-3 min-h-[200px] rounded-lg border-2 border-dashed cursor-pointer transition-all ${
-            isDragging
-              ? 'border-[#00a859] bg-[#00a859]/5'
-              : 'border-[#263248] bg-[#0a0f18] hover:border-[#354562]'
-          }`}
-        >
-          <div
-            className={`w-12 h-12 rounded-xl flex items-center justify-center transition-colors ${
-              isDragging ? 'bg-[#00a859]/10' : 'bg-[#1a2332]'
-            }`}
-          >
-            <Upload
-              size={22}
-              className={isDragging ? 'text-[#00a859]' : 'text-[#8592ad]'}
-            />
-          </div>
-          <div className="text-center">
-            <p className="text-sm font-medium text-[#d2d7e3]">
-              {isDragging ? (isArabic ? 'أفلت الملف هنا' : 'Drop your file here') : (isArabic ? 'اسحب ملف .md وأفلته هنا' : 'Drag & drop a .md file')}
-            </p>
-            <p className="text-xs text-[#8592ad] mt-1">{isArabic ? 'أو انقر لاختيار ملف' : 'or click to browse'}</p>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".md,.markdown,.txt"
-            onChange={handleFileInput}
-            className="hidden"
-          />
-        </div>
-      )}
+      <textarea
+        ref={textareaRef}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        placeholder={isArabic && placeholder === 'Write your markdown content here...' ? 'اكتب محتوى Markdown هنا' : placeholder}
+        aria-label={dir === 'rtl' ? 'محتوى الدرس بالعربية' : 'Lesson markdown content'}
+        className={`w-full min-h-[340px] rounded-[10px] border bg-[#0a0f18] px-4 py-3.5 text-sm text-[#d2d7e3] ${dir === 'rtl' ? 'font-sans leading-7' : 'font-mono leading-relaxed'} resize-y focus:outline-none transition-colors placeholder:text-[#7c8aa6] custom-scrollbar ${
+          isDragging ? 'border-[#00a859] bg-[#0b1a17]' : 'border-[#263248] focus:border-[#00a859]/60'
+        }`}
+        spellCheck={false}
+        dir={dir}
+      />
     </div>
   );
 };

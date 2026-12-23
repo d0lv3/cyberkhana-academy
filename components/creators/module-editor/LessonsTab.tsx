@@ -1,33 +1,15 @@
 import React from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
-  CheckCircle2,
-  Eye,
-  FileText,
-  Film,
-  HelpCircle,
-  Info,
-  ListTree,
-  MousePointerClick,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import EnhancedCard from '../../ui/EnhancedCard';
-import LessonVideo from '../../ui/LessonVideo';
+import { ArrowDown, ArrowUp, FileText, Film, Plus, Trash2 } from 'lucide-react';
+import { confirmDialog } from '../../ui/ConfirmHost';
 import LocalizedMarkdownField from './LocalizedMarkdownField';
 import VideoFields from './VideoFields';
-import MarkdownPreview from '../MarkdownPreview';
 import QuizEditor from '../QuizEditor';
-import {
-  toLocalizedMarkdown,
-  type CreatorModuleChapter,
-  type CreatorModuleSection,
-} from '../../../services/creatorTypes';
-import { exactText, isFallback, otherLang, pairOf, pickText, type Lang } from '../../../services/contentLang';
+import { Section } from '../studio/form';
+import { cardCls, MoreMenu, type MenuAction } from '../studio/ui';
+import { mdFor, toLocalizedMarkdown, type CreatorModuleChapter, type CreatorModuleSection } from '../../../services/creatorTypes';
+import { exactText, hasText, isFallback, otherLang, pairOf, type Lang } from '../../../services/contentLang';
 import { lessonState, quizLacks } from '../../../services/moduleLocalize';
-import { isBilingual, LangTag, LocalizedInput, MissingMark, nativeName, useTr, type EditingLanguage } from './fields';
+import { isBilingual, LocalizedInput, MissingMark, useTr, type EditingLanguage } from './fields';
 
 export interface LessonSelection {
   ci: number;
@@ -36,7 +18,7 @@ export interface LessonSelection {
 
 interface LessonsTabProps {
   chapters: CreatorModuleChapter[];
-  setChapters: React.Dispatch<React.SetStateAction<CreatorModuleChapter[]>>;
+  setChapters: (change: (prev: CreatorModuleChapter[]) => CreatorModuleChapter[]) => void;
   selected: LessonSelection | null;
   onSelect: (selection: LessonSelection | null) => void;
   editing: EditingLanguage;
@@ -59,44 +41,65 @@ export const newSection = (): CreatorModuleSection => ({
 
 export const newChapter = (): CreatorModuleChapter => ({ id: uid('ch'), title: '', titleAr: '', sections: [newSection()] });
 
-const iconBtn =
-  'flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#7c8aa6] transition-colors hover:bg-[#182235] hover:text-[#d2d7e3] disabled:opacity-20 disabled:hover:bg-transparent';
+/** Has anyone put work into this lesson? */
+const hasWork = (s: CreatorModuleSection): boolean =>
+  hasText(s.title) || hasText(s.titleAr) || hasText(s.videoId) || (s.quiz?.length ?? 0) > 0 ||
+  hasText(mdFor(s.markdownContent, 'en')) || hasText(mdFor(s.markdownContent, 'ar'));
 
 /**
  * The Lessons tab of the module editor: the outline on one side, the lesson
- * being written on the other.
- *
- * Everything here is in the language the editor is on (ContentLanguageBar).
- * The outline marks what that language still lacks, and the preview at the
- * bottom is the lesson as a learner reading in that language gets it, with a
- * line saying so wherever they would be shown the other language instead.
+ * being written on the other. Everything here is in the language the editor is
+ * on, and the outline marks what that language still lacks.
  */
 const LessonsTab: React.FC<LessonsTabProps> = ({ chapters, setChapters, selected, onSelect, editing }) => {
   const tr = useTr();
   const { lang } = editing;
   const other = otherLang(lang);
   const bilingual = isBilingual(editing);
-  const totalLessons = chapters.reduce((sum, c) => sum + c.sections.length, 0);
   const slot = lang === 'ar' ? 'titleAr' : 'title';
+
+  const nameOfLesson = (s: CreatorModuleSection) => {
+    const pair = pairOf(s.title, s.titleAr);
+    return exactText(pair, lang) || exactText(pair, other) || tr('Untitled lesson', 'درس بلا عنوان');
+  };
+  const nameOfChapter = (c: CreatorModuleChapter, ci: number) => {
+    const pair = pairOf(c.title, c.titleAr);
+    return exactText(pair, lang) || exactText(pair, other) || tr(`Chapter ${ci + 1}`, `الفصل ${ci + 1}`);
+  };
+  /* A draft saves itself, so there is no unsaved copy to go back to. */
+  const sure = (name: string, message: string) =>
+    confirmDialog({
+      title: tr(`Delete "${name}"?`, `حذف «${name}»؟`),
+      message,
+      confirmLabel: tr('Delete', 'حذف'),
+      cancelLabel: tr('Keep it', 'إبقاؤه'),
+    });
 
   /* ── Structure ── */
   const addChapter = () => {
     setChapters((prev) => [...prev, newChapter()]);
     onSelect({ ci: chapters.length, si: 0 });
   };
-  const removeChapter = (ci: number) => {
-    setChapters((prev) => prev.filter((_, i) => i !== ci));
-    onSelect(null);
+  const removeChapter = async (ci: number) => {
+    const chapter = chapters[ci];
+    if (
+      chapter.sections.some(hasWork) &&
+      !(await sure(nameOfChapter(chapter, ci), tr('Every lesson in this chapter goes with it.', 'ستُحذف معه كل دروسه.')))
+    )
+      return;
+    setChapters((prev) => prev.filter((c) => c.id !== chapter.id));
+    if (selected) onSelect(selected.ci === ci ? null : { ...selected, ci: selected.ci - (selected.ci > ci ? 1 : 0) });
   };
   const moveChapter = (ci: number, dir: -1 | 1) => {
+    const to = ci + dir;
+    if (to < 0 || to >= chapters.length) return;
     setChapters((prev) => {
       const next = [...prev];
-      const t = ci + dir;
-      if (t < 0 || t >= next.length) return prev;
-      [next[ci], next[t]] = [next[t], next[ci]];
+      [next[ci], next[to]] = [next[to], next[ci]];
       return next;
     });
-    onSelect(null);
+    if (selected?.ci === ci) onSelect({ ...selected, ci: to });
+    else if (selected?.ci === to) onSelect({ ...selected, ci });
   };
   const setChapterName = (ci: number, name: string) =>
     setChapters((prev) => prev.map((c, i) => (i === ci ? { ...c, [slot]: name } : c)));
@@ -105,169 +108,120 @@ const LessonsTab: React.FC<LessonsTabProps> = ({ chapters, setChapters, selected
     setChapters((prev) => prev.map((c, i) => (i === ci ? { ...c, sections: [...c.sections, newSection()] } : c)));
     onSelect({ ci, si: chapters[ci].sections.length });
   };
-  const removeSection = (ci: number, si: number) => {
-    setChapters((prev) => prev.map((c, i) => (i === ci ? { ...c, sections: c.sections.filter((_, j) => j !== si) } : c)));
-    onSelect(null);
+  const removeSection = async (ci: number, si: number) => {
+    const section = chapters[ci].sections[si];
+    if (hasWork(section) && !(await sure(nameOfLesson(section), tr('Its text, video and quiz go with it.', 'سيُحذف معه نصه والفيديو والاختبار.')))) return;
+    setChapters((prev) => prev.map((c, i) => (i === ci ? { ...c, sections: c.sections.filter((s) => s.id !== section.id) } : c)));
+    if (selected?.ci === ci) onSelect(selected.si === si ? null : { ci, si: selected.si - (selected.si > si ? 1 : 0) });
   };
   const moveSection = (ci: number, si: number, dir: -1 | 1) => {
-    const t = si + dir;
-    if (t < 0 || t >= chapters[ci].sections.length) return;
+    const to = si + dir;
+    if (to < 0 || to >= chapters[ci].sections.length) return;
     setChapters((prev) =>
       prev.map((c, i) => {
         if (i !== ci) return c;
         const sections = [...c.sections];
-        [sections[si], sections[t]] = [sections[t], sections[si]];
+        [sections[si], sections[to]] = [sections[to], sections[si]];
         return { ...c, sections };
       })
     );
-    onSelect({ ci, si: t });
+    onSelect({ ci, si: to });
   };
   const updateSection = (ci: number, si: number, patch: Partial<CreatorModuleSection>) =>
     setChapters((prev) =>
       prev.map((c, i) => (i === ci ? { ...c, sections: c.sections.map((s, j) => (j === si ? { ...s, ...patch } : s)) } : c))
     );
 
+  const order = (index: number, total: number, move: (dir: -1 | 1) => void, remove: () => Promise<void>): MenuAction[] => [
+    { id: 'up', label: tr('Move up', 'نقل للأعلى'), icon: ArrowUp, disabled: index === 0, run: () => move(-1) },
+    { id: 'down', label: tr('Move down', 'نقل للأسفل'), icon: ArrowDown, disabled: index === total - 1, run: () => move(1) },
+    { id: 'delete', label: tr('Delete', 'حذف'), icon: Trash2, danger: true, run: remove },
+  ];
+
   const active = selected ? chapters[selected.ci]?.sections[selected.si] : undefined;
-  const missingIn = (l: Lang) => (l === 'ar' ? tr('No Arabic', 'بلا عربية') : tr('No English', 'بلا إنجليزية'));
+  const missingIn = (l: Lang) => (l === 'ar' ? tr('No Arabic yet', 'بلا عربية بعد') : tr('No English yet', 'بلا إنجليزية بعد'));
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="flex flex-wrap items-start gap-5">
       {/* ── Outline ── */}
-      <EnhancedCard padding="none" className="self-start overflow-hidden lg:sticky lg:top-4 lg:col-span-4">
-        <div className="flex items-center justify-between gap-3 border-b border-[#263248] bg-[#0b1019] px-4 py-3">
-          <span className="flex items-center gap-2 text-sm font-bold text-[#f3f6ff]">
-            <ListTree size={15} className="text-[#f3a43a]" aria-hidden="true" />
-            {tr('Chapters and lessons', 'الفصول والدروس')}
-          </span>
-          <span className="text-xs text-[#8592ad]">
-            {tr(
-              `${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}, ${totalLessons} ${totalLessons === 1 ? 'lesson' : 'lessons'}`,
-              `الفصول: ${chapters.length}، الدروس: ${totalLessons}`
-            )}
-          </span>
-        </div>
-
-        <div className="max-h-[70vh] space-y-3 overflow-y-auto p-3 custom-scrollbar">
-          {chapters.map((ch, ci) => {
-            const name = pairOf(ch.title, ch.titleAr);
-            const nameMissing = bilingual && isFallback(name, lang);
-            return (
-              <div key={ch.id} className="rounded-lg border border-[#263248] bg-[#0d1117]">
-                <div className="flex items-center gap-1.5 border-b border-[#263248] px-2 py-1.5">
-                  <span className="w-5 flex-shrink-0 text-center text-[10px] font-bold text-[#8592ad]" aria-hidden="true">
-                    {ci + 1}
-                  </span>
-                  <input
-                    value={name[lang]}
-                    onChange={(e) => setChapterName(ci, e.target.value)}
-                    aria-label={tr(`Name of chapter ${ci + 1}`, `اسم الفصل ${ci + 1}`)}
-                    placeholder={exactText(name, other) || tr('Chapter name', 'اسم الفصل')}
-                    dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                    lang={lang}
-                    className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 text-xs font-bold text-[#f3f6ff] placeholder:font-normal placeholder:text-[#7c8aa6] hover:border-[#263248] focus:border-[#00a859]/50 focus:outline-none"
-                  />
-                  {nameMissing && (
-                    <span
-                      className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#f3a43a]"
-                      title={missingIn(lang)}
-                      role="img"
-                      aria-label={missingIn(lang)}
-                    />
-                  )}
-                  <button type="button" onClick={() => moveChapter(ci, -1)} disabled={ci === 0} className={iconBtn} aria-label={tr('Move chapter up', 'انقل الفصل للأعلى')}>
-                    <ArrowUp size={12} />
-                  </button>
-                  <button type="button" onClick={() => moveChapter(ci, 1)} disabled={ci === chapters.length - 1} className={iconBtn} aria-label={tr('Move chapter down', 'انقل الفصل للأسفل')}>
-                    <ArrowDown size={12} />
-                  </button>
-                  <button type="button" onClick={() => removeChapter(ci)} className={`${iconBtn} hover:text-red-400`} aria-label={tr('Delete chapter', 'احذف الفصل')}>
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-
-                <div className="space-y-0.5 p-1.5">
-                  {ch.sections.map((s, si) => {
-                    const isActive = selected?.ci === ci && selected?.si === si;
-                    const title = pairOf(s.title, s.titleAr);
-                    const own = exactText(title, lang);
-                    const borrowed = own ? '' : exactText(title, other);
-                    const state = bilingual ? lessonState(s, lang) : 'done';
-                    return (
-                      <div
-                        key={s.id}
-                        className={`group flex items-center gap-0.5 rounded-md border transition-colors ${
-                          isActive ? 'border-[#00a859]/25 bg-[#00a859]/10' : 'border-transparent hover:bg-[#182235]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onSelect({ ci, si })}
-                          aria-current={isActive ? 'true' : undefined}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/60"
-                        >
-                          {s.videoId ? (
-                            <Film size={12} className="flex-shrink-0 text-[#60a5fa]" aria-hidden="true" />
-                          ) : (
-                            <FileText size={12} className="flex-shrink-0 text-[#8592ad]" aria-hidden="true" />
-                          )}
-                          <span
-                            className={`min-w-0 flex-1 truncate text-xs ${
-                              own
-                                ? isActive ? 'font-semibold text-[#f3f6ff]' : 'text-[#c4cad6]'
-                                : 'italic text-[#7c8aa6]'
-                            }`}
-                          >
-                            <bdi>{own || borrowed || tr('Untitled lesson', 'درس بلا عنوان')}</bdi>
-                          </span>
-                          {state === 'none' && (
-                            <span className="flex-shrink-0 rounded-full border border-[#f3a43a]/30 bg-[#f3a43a]/10 px-1.5 py-px text-[10px] font-semibold text-[#f3a43a]">
-                              {missingIn(lang)}
-                            </span>
-                          )}
-                          {state === 'partial' && (
-                            <span className="flex-shrink-0 rounded-full border border-[#f3a43a]/30 px-1.5 py-px text-[10px] font-semibold text-[#f3a43a]">
-                              {tr('Partly', 'جزئيًا')}
-                            </span>
-                          )}
-                        </button>
-                        <div className="flex flex-shrink-0 items-center pe-1 opacity-60 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                          <button type="button" onClick={() => moveSection(ci, si, -1)} disabled={si === 0} className={iconBtn} aria-label={tr('Move lesson up', 'انقل الدرس للأعلى')}>
-                            <ArrowUp size={11} />
-                          </button>
-                          <button type="button" onClick={() => moveSection(ci, si, 1)} disabled={si === ch.sections.length - 1} className={iconBtn} aria-label={tr('Move lesson down', 'انقل الدرس للأسفل')}>
-                            <ArrowDown size={11} />
-                          </button>
-                          <button type="button" onClick={() => removeSection(ci, si)} className={`${iconBtn} hover:text-red-400`} aria-label={tr('Delete lesson', 'احذف الدرس')}>
-                            <Trash2 size={11} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => addSection(ci)}
-                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium text-[#8592ad] transition-colors hover:text-[#00a859]"
-                  >
-                    <Plus size={12} /> {tr('Add a lesson', 'أضف درسًا')}
-                  </button>
-                </div>
+      <nav
+        aria-label={tr('Chapters and lessons', 'الفصول والدروس')}
+        className={`${cardCls} custom-scrollbar min-w-0 flex-[1_0_250px] space-y-4 p-2.5 md:sticky md:top-[118px] md:max-h-[calc(100dvh-230px)] md:overflow-y-auto`}
+      >
+        {chapters.map((ch, ci) => {
+          const name = pairOf(ch.title, ch.titleAr);
+          return (
+            <div key={ch.id}>
+              <div className="flex items-center">
+                <input
+                  value={name[lang]}
+                  onChange={(e) => setChapterName(ci, e.target.value)}
+                  aria-label={tr(`Name of chapter ${ci + 1}`, `اسم الفصل ${ci + 1}`)}
+                  placeholder={exactText(name, other) || tr(`Chapter ${ci + 1}`, `الفصل ${ci + 1}`)}
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  lang={lang}
+                  // Lined up with the lessons under it, whichever way it is written.
+                  style={{ textAlign: tr('left', 'right') as 'left' | 'right' }}
+                  className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2.5 text-[13px] font-semibold text-[#b4bcd0] outline-none transition-colors placeholder:text-[#8592ad] hover:border-[#263248] focus:border-[#00a859]/60 focus:text-[#f3f6ff]"
+                />
+                <MoreMenu
+                  floating
+                  of={nameOfChapter(ch, ci)}
+                  actions={order(ci, chapters.length, (dir) => moveChapter(ci, dir), () => removeChapter(ci))}
+                />
               </div>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={addChapter}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#263248] bg-[#0d1420] px-3 py-2 text-xs font-medium text-[#8592ad] transition-all hover:border-[#f3a43a]/40 hover:text-[#f3a43a]"
-          >
-            <Plus size={13} /> {tr('Add a chapter', 'أضف فصلًا')}
-          </button>
-        </div>
-      </EnhancedCard>
+              {bilingual && isFallback(name, lang) && <p className="px-2.5 pb-1 text-[12px] font-medium text-[#f3a43a]">{missingIn(lang)}</p>}
+              <ul>
+                {ch.sections.map((s, si) => {
+                  const on = selected?.ci === ci && selected?.si === si;
+                  const state = bilingual ? lessonState(s, lang) : 'done';
+                  const Icon = s.videoId ? Film : FileText;
+                  return (
+                    <li key={s.id} className={`flex items-center rounded-[10px] transition-colors ${on ? 'bg-[#1f2a3e]' : 'hover:bg-[#182235]'}`}>
+                      <button
+                        type="button"
+                        onClick={() => onSelect({ ci, si })}
+                        aria-current={on ? 'true' : undefined}
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00a859]"
+                      >
+                        <Icon size={15} aria-hidden className={`flex-shrink-0 ${on ? 'text-[#74dfac]' : 'text-[#8592ad]'}`} />
+                        <span className="min-w-0">
+                          <span className={`block break-words text-sm leading-snug ${on ? 'font-semibold text-[#f3f6ff]' : 'text-[#d2d7e3]'}`}>
+                            <bdi>{nameOfLesson(s)}</bdi>
+                          </span>
+                          {state !== 'done' && (
+                            <span className="block text-[12px] font-medium text-[#f3a43a]">
+                              {state === 'none' ? missingIn(lang) : lang === 'ar' ? tr('Arabic unfinished', 'العربية غير مكتملة') : tr('English unfinished', 'الإنجليزية غير مكتملة')}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <MoreMenu floating of={nameOfLesson(s)} actions={order(si, ch.sections.length, (dir) => moveSection(ci, si, dir), () => removeSection(ci, si))} />
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                type="button"
+                onClick={() => addSection(ci)}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] font-medium text-[#9aa5bf] outline-none transition-colors hover:bg-[#182235] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859]"
+              >
+                <Plus size={15} aria-hidden /> {tr('Add a lesson', 'أضف درسًا')}
+              </button>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          onClick={addChapter}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#3a475f] text-[13px] font-semibold text-[#b4bcd0] outline-none transition-colors hover:border-[#5a6b8c] hover:text-[#f3f6ff] focus-visible:ring-2 focus-visible:ring-[#00a859]"
+        >
+          <Plus size={15} aria-hidden /> {tr('Add a chapter', 'أضف فصلًا')}
+        </button>
+      </nav>
 
       {/* ── The lesson being written ── */}
-      <div className="min-w-0 space-y-4 lg:col-span-8">
+      <div className="min-w-0 flex-[3_1_340px] space-y-5">
         {active && selected ? (
           <LessonEditor
             key={active.id}
@@ -276,12 +230,7 @@ const LessonsTab: React.FC<LessonsTabProps> = ({ chapters, setChapters, selected
             onChange={(patch) => updateSection(selected.ci, selected.si, patch)}
           />
         ) : (
-          <EnhancedCard padding="xl" className="text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-[#263248] bg-[#121a2a]">
-              <MousePointerClick size={20} className="text-[#7c8aa6]" aria-hidden="true" />
-            </div>
-            <p className="text-sm text-[#8592ad]">{tr('Choose a lesson to write it.', 'اختر درسًا لتكتبه.')}</p>
-          </EnhancedCard>
+          <p className={`${cardCls} px-6 py-14 text-center text-sm text-[#9aa5bf]`}>{tr('Choose a lesson to write it.', 'اختر درسًا لتكتبه.')}</p>
         )}
       </div>
     </div>
@@ -298,145 +247,46 @@ const LessonEditor: React.FC<{
   const tr = useTr();
   const { lang } = editing;
   const bilingual = isBilingual(editing);
-  const body = toLocalizedMarkdown(section.markdownContent);
-  const title = pairOf(section.title, section.titleAr);
-  const subtitle = pairOf(section.subtitle, section.subtitleAr);
-  const quizMissing = bilingual && quizLacks(section.quiz, lang);
-
-  /* What a learner reading in this language is shown. In a module written in
-     both, whatever this language lacks comes from the other one. */
-  const shown = (pair: { en: string; ar: string }) => (bilingual ? pickText(pair, lang) : exactText(pair, lang));
-  const borrowed: string[] = [];
-  if (bilingual) {
-    if (isFallback(title, lang)) borrowed.push(tr('the title', 'العنوان'));
-    if (isFallback(subtitle, lang)) borrowed.push(tr('the subtitle', 'العنوان الفرعي'));
-    if (isFallback(body, lang)) borrowed.push(tr('the lesson text', 'نص الدرس'));
-  }
-  const previewTitle = shown(title);
-  const previewSubtitle = shown(subtitle);
-  const previewBody = shown(body);
-
   return (
     <>
-      <EnhancedCard padding="lg">
-        <div className="mb-4 flex items-center gap-2">
-          <BookOpen size={15} className="text-[#00a859]" aria-hidden="true" />
-          <h3 className="text-sm font-bold text-[#f3f6ff]">{tr('Lesson', 'الدرس')}</h3>
-          {bilingual && <LangTag lang={lang} className="ms-1" />}
-        </div>
-        <div className="space-y-4">
-          <LocalizedInput
-            label={tr('Lesson title', 'عنوان الدرس')}
-            value={title}
-            onChange={(next) => onChange({ title: next.en, titleAr: next.ar })}
-            editing={editing}
-            required
-            placeholder={{ en: 'What a port scan tells you', ar: 'ماذا يخبرك فحص المنافذ' }}
-          />
-          <LocalizedInput
-            label={tr('Subtitle (optional)', 'العنوان الفرعي (اختياري)')}
-            value={subtitle}
-            onChange={(next) => onChange({ subtitle: next.en, subtitleAr: next.ar })}
-            editing={editing}
-          />
+      <Section>
+        <LocalizedInput
+          label={tr('Lesson title', 'عنوان الدرس')}
+          value={pairOf(section.title, section.titleAr)}
+          onChange={(next) => onChange({ title: next.en, titleAr: next.ar })}
+          editing={editing}
+          placeholder={{ en: 'What a port scan tells you', ar: 'ماذا يخبرك فحص المنافذ' }}
+        />
+        <LocalizedInput
+          label={tr('Subtitle (optional)', 'العنوان الفرعي (اختياري)')}
+          value={pairOf(section.subtitle, section.subtitleAr)}
+          onChange={(next) => onChange({ subtitle: next.en, subtitleAr: next.ar })}
+          editing={editing}
+        />
+        <VideoFields value={section} onChange={onChange} />
+        <LocalizedMarkdownField
+          label={tr('Lesson text', 'نص الدرس')}
+          value={toLocalizedMarkdown(section.markdownContent)}
+          onChange={(markdownContent) => onChange({ markdownContent })}
+          editing={editing}
+          placeholder={{ en: '## Heading\n\nExplain the topic here.', ar: '## عنوان الفقرة\n\nاشرح الموضوع هنا.' }}
+        />
+      </Section>
 
-          <VideoFields value={section} onChange={onChange} />
-
-          <LocalizedMarkdownField
-            label={tr('Lesson text', 'نص الدرس')}
-            value={body}
-            onChange={(markdownContent) => onChange({ markdownContent })}
-            editing={editing}
-            placeholder={{ en: '## Heading\n\nExplain the topic here...', ar: '## عنوان الفقرة\n\nاشرح الموضوع هنا...' }}
-          />
-        </div>
-      </EnhancedCard>
-
-      {/* ── Quiz ── */}
-      <EnhancedCard padding="lg">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <HelpCircle size={15} className="text-[#9fef00]" aria-hidden="true" />
-            <h3 className="text-sm font-bold text-[#f3f6ff]">
-              {tr('Lesson quiz', 'اختبار الدرس')} <span className="font-normal text-[#8592ad]">{tr('(optional)', '(اختياري)')}</span>
-            </h3>
-          </div>
-          {quizMissing && <MissingMark lang={lang} />}
-        </div>
-        <p className="mb-4 text-xs leading-relaxed text-[#8592ad]">
-          {tr(
-            'Questions students answer after this lesson. Each one is either MCQ, whose options are shuffled for every attempt, or a written answer they type out.',
-            'أسئلة يجيب عنها الطلاب بعد هذا الدرس. كل سؤال إما اختيار من متعدد تُخلط خياراته في كل محاولة، أو إجابة يكتبها الطالب.'
-          )}
-          {bilingual && (
-            <>
-              {' '}
-              {tr(
-                'Write each question in both languages. The right answer is marked once for both.',
-                'اكتب كل سؤال باللغتين. تُحدَّد الإجابة الصحيحة مرة واحدة لهما معًا.'
-              )}
-            </>
-          )}
-        </p>
+      <Section
+        title={tr('Lesson quiz', 'اختبار الدرس')}
+        action={bilingual && quizLacks(section.quiz, lang) ? <MissingMark lang={lang} /> : undefined}
+        hint={
+          bilingual
+            ? tr(
+                'Optional, and answered after the lesson. Write each question in both languages. The right answer is marked once for both.',
+                'اختياري، ويُجاب عنه بعد الدرس. اكتب كل سؤال باللغتين. تُحدَّد الإجابة الصحيحة مرة واحدة لهما معًا.'
+              )
+            : tr('Optional, and answered after the lesson.', 'اختياري، ويُجاب عنه بعد الدرس.')
+        }
+      >
         <QuizEditor value={section.quiz ?? []} onChange={(quiz) => onChange({ quiz })} editing={editing} />
-      </EnhancedCard>
-
-      {/* ── What a learner gets ── */}
-      <EnhancedCard padding="none" className="overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-[#263248] bg-[#0b1019] px-4 py-3">
-          <span className="flex items-center gap-2 text-xs font-bold text-[#8592ad]">
-            <Eye size={13} aria-hidden="true" />
-            {tr('What a learner sees', 'ما يراه المتعلّم')}
-          </span>
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8592ad]">
-            {tr('Reading in', 'يقرأ بـ')} <span lang={lang}>{nativeName(lang)}</span>
-          </span>
-        </div>
-        {borrowed.length > 0 ? (
-          <p className="flex items-start gap-2 border-b border-[#f3a43a]/20 bg-[#f3a43a]/[0.06] px-4 py-2.5 text-[11px] leading-relaxed text-[#f3a43a]">
-            <Info size={13} className="mt-px flex-shrink-0" aria-hidden="true" />
-            <span>
-              {lang === 'ar'
-                ? tr(
-                    `Not written in Arabic yet: ${borrowed.join(', ')}. A learner reading in Arabic is shown the English for these.`,
-                    `لم يُكتب بالعربية بعد: ${borrowed.join('، ')}. من يقرأ بالعربية يرى النص الإنجليزي بدلًا منها.`
-                  )
-                : tr(
-                    `Not written in English yet: ${borrowed.join(', ')}. A learner reading in English is shown the Arabic for these.`,
-                    `لم يُكتب بالإنجليزية بعد: ${borrowed.join('، ')}. من يقرأ بالإنجليزية يرى النص العربي بدلًا منها.`
-                  )}
-            </span>
-          </p>
-        ) : (
-          bilingual && (
-            <p className="flex items-center gap-2 border-b border-[#263248] px-4 py-2 text-[11px] text-[#74dfac]">
-              <CheckCircle2 size={13} aria-hidden="true" />
-              {lang === 'ar' ? tr('This lesson is fully written in Arabic.', 'هذا الدرس مكتوب بالعربية كاملًا.') : tr('This lesson is fully written in English.', 'هذا الدرس مكتوب بالإنجليزية كاملًا.')}
-            </p>
-          )
-        )}
-        {section.videoId && (
-          <LessonVideo
-            framed={false}
-            className="border-b border-[#263248]"
-            videoId={section.videoId}
-            title={tr('Lesson video', 'فيديو الدرس')}
-          />
-        )}
-        <div className="max-h-[460px] overflow-y-auto p-6 custom-scrollbar" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-          <h4 className="mb-1 text-lg font-bold text-[#f3f6ff]">
-            <span dir="auto">{previewTitle || tr('Untitled lesson', 'درس بلا عنوان')}</span>
-          </h4>
-          {previewSubtitle && (
-            <p className="mb-4 text-sm text-[#9aa5bf]">
-              <span dir="auto">{previewSubtitle}</span>
-            </p>
-          )}
-          <div className={previewSubtitle ? '' : 'mt-4'}>
-            <MarkdownPreview content={previewBody} />
-          </div>
-        </div>
-      </EnhancedCard>
+      </Section>
     </>
   );
 };

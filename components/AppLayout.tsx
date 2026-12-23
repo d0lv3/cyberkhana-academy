@@ -8,6 +8,9 @@ import UniversityPrompt from './university/UniversityPrompt';
 import UsernamePrompt from './account/UsernamePrompt';
 import LanguagePrompt, { useLanguageFirstRun } from './account/LanguagePrompt';
 import { skyFor, skyStyle } from './ui/sky';
+import StudioSidebar from './creators/studio/StudioSidebar';
+import StudioNavStrip from './creators/studio/StudioNavStrip';
+import { isStudioPath } from './creators/studio/studioTypes';
 import { useSyncStatus } from '../hooks/useSyncStatus';
 
 const SIDEBAR_KEY = 'academy-sidebar-collapsed';
@@ -16,7 +19,7 @@ const AppLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(() => {
     return localStorage.getItem(SIDEBAR_KEY) === 'true';
   });
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const sky = skyFor(pathname);
   /* Which language to say everything else in. Asked first, and on its own. */
   const language = useLanguageFirstRun();
@@ -34,14 +37,27 @@ const AppLayout: React.FC = () => {
   }, [collapsed]);
 
   const mainRef = useRef<HTMLElement>(null);
-  useEffect(() => { mainRef.current?.scrollTo({ top: 0, left: 0 }); }, [pathname]);
+  /* A new page starts at its top. The exception is a Studio draft being saved
+     for the first time: its address changes under the person writing it, and
+     the page is still the one they are in the middle of. */
+  const samePage = (state as { samePage?: boolean } | null)?.samePage === true;
+  useEffect(() => {
+    if (!samePage) mainRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* The Studio has a menu of its own, in the same place. */
+  const inStudio = isStudioPath(pathname);
 
   return (
     <div className="flex app-shell text-[#d2d7e3] bg-[#0d1117]">
       {/* Two navigations, one per pointer. The column belongs to a mouse and a
           wide screen; the bar belongs to a thumb. Neither is a smaller copy of
           the other, and only one is ever mounted with a size. */}
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      {inStudio ? (
+        <StudioSidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      ) : (
+        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      )}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Header />
         {/* overflow-x-hidden, not auto: a child that outgrows the phone should
@@ -63,6 +79,7 @@ const AppLayout: React.FC = () => {
               is all of it on a desktop, where there is no bar. */}
           <div className="max-w-7xl mx-auto min-w-0 mobile-nav-clearance md:pb-[env(safe-area-inset-bottom,0px)]">
             {!language.needed && <PwaInstallBanner className="mb-5" />}
+            {inStudio && <StudioNavStrip />}
             <Outlet key={revision} />
           </div>
         </main>

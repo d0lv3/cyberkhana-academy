@@ -1,45 +1,47 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  FileText,
-  Layers,
-  BookOpen,
-  FlaskConical,
-} from 'lucide-react';
-import CreatorLayout from '../../components/creators/CreatorLayout';
-import TagInput from '../../components/creators/TagInput';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { MonitorPlay } from 'lucide-react';
+import AuthorsField from '../../components/creators/AuthorsField';
 import CoverImageUploader from '../../components/creators/CoverImageUploader';
-import { cleanQuiz } from '../../components/creators/QuizEditor';
 import LabEditor from '../../components/creators/LabEditor';
-import ContentLanguageBar from '../../components/creators/module-editor/ContentLanguageBar';
+import MarkdownPreview from '../../components/creators/MarkdownPreview';
+import { cleanQuiz } from '../../components/creators/QuizEditor';
+import TagInput from '../../components/creators/TagInput';
 import LessonsTab, { newChapter, type LessonSelection } from '../../components/creators/module-editor/LessonsTab';
 import ModuleLanguagesField from '../../components/creators/module-editor/ModuleLanguagesField';
-import { LocalizedInput, useInterfaceLang, useTr, type EditingLanguage } from '../../components/creators/module-editor/fields';
-import EnhancedCard from '../../components/ui/EnhancedCard';
+import { LocalizedInput } from '../../components/creators/module-editor/fields';
+import EditorFrame, { type EditorPreview } from '../../components/creators/studio/EditorFrame';
+import { EditorSession, MissingItem } from '../../components/creators/studio/EditorSession';
+import OwnerNote from '../../components/creators/studio/OwnerNote';
+import TranslationGaps from '../../components/creators/studio/TranslationGaps';
+import { lessonHasContent, moduleChecks } from '../../components/creators/studio/checks';
+import { ColorField, DifficultyField, FieldRow, LinkField, NumberField, Section, SelectField, SwitchRow } from '../../components/creators/studio/form';
+import { slugFrom } from '../../components/creators/studio/format';
+import { studioType, type StudioTypeId } from '../../components/creators/studio/studioTypes';
+import { cardCls } from '../../components/creators/studio/ui';
+import { useStudioEditor } from '../../components/creators/studio/useStudioEditor';
+import { useWritingLanguage } from '../../components/creators/studio/useWritingLanguage';
 import { confirmDialog } from '../../components/ui/ConfirmHost';
-import { useToast } from '../../hooks/useToast';
+import LessonVideo from '../../components/ui/LessonVideo';
 import { useAuth } from '../../contexts/AuthContext';
-import {
-  saveOSModule,
-  getOSModuleById,
-  saveStandaloneModule,
-  getStandaloneModuleById,
-  saveModuleAsAdmin,
-  type AdminModuleBucket,
-} from '../../services/creatorDataService';
+import { useLang } from '../../contexts/LangContext';
+import { fundamentalModules, MODULE_DOMAIN_META, MODULE_DOMAINS, modulePath, type ModuleDomain } from '../../data/fundamentalsData';
+import { authorsById } from '../../services/authors';
+import { hasText, isFallback, moduleLanguages, otherLang, pairOf, pickText, type Lang, type Pair } from '../../services/contentLang';
+import { setModulePreview } from '../../services/contentStore';
+import { saveModuleAsAdmin, type AdminModuleBucket } from '../../services/creatorDataService';
 import {
   makeCreatorMeta,
-  statusOf,
   mdFor,
+  statusOf,
   toLocalizedMarkdown,
   type ContentStatus,
   type CreatorFundamentalModule,
   type CreatorModuleChapter,
   type LocalizedMarkdown,
+  type StudioContentKind,
 } from '../../services/creatorTypes';
 import { cleanLabs, type ModuleLab } from '../../services/labTypes';
-import { setModulePreview } from '../../services/contentStore';
-import { exactText, moduleLanguages, pairOf, pickText, type Lang } from '../../services/contentLang';
 import {
   servedBody,
   servedLab,
@@ -50,49 +52,33 @@ import {
   UNNAMED,
   type Gap,
 } from '../../services/moduleLocalize';
-import { MODULE_DOMAINS, MODULE_DOMAIN_META, type ModuleDomain } from '../../data/fundamentalsData';
-import type { Difficulty } from '../../types';
+import { hasPerm } from '../../services/permissions';
 import { stashGet, stashSet } from '../../services/studioStash';
 import { toYouTubeId } from '../../services/youtube';
+import type { Difficulty } from '../../types';
+import { MODULE_STUDIOS, type ModuleKind } from './moduleKinds';
 
-interface ModuleEditorProps {
-  /** 'os' → OS Fundamentals module · 'standalone' → Modules-hub module */
-  kind: 'os' | 'standalone';
-}
+const TYPE_ID: Record<ModuleKind, StudioTypeId> = { os: 'os', standalone: 'module' };
+const CONTENT_KIND: Record<ModuleKind, StudioContentKind> = { os: 'os-module', standalone: 'module' };
 
-const DIFFICULTIES: Difficulty[] = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'];
-
-const inputCls =
-  'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
-
-const fieldLabelCls = 'block text-xs font-semibold text-[#9aa5bf] mb-1.5';
-
-/** Where the module list stashes the foreign module an admin chose to edit. */
-const ADMIN_EDIT_STASH = 'academy-admin-module-edit';
-
-interface AdminEditStash {
+/** Where the module list hands over a module that is not in my own lists. */
+const FOREIGN_STASH = 'academy-admin-module-edit';
+interface ForeignStash {
   id: string;
   ownerId: string;
   ownerName: string;
   bucket: AdminModuleBucket;
   module: CreatorFundamentalModule;
 }
-
-/** Where the list stashes a built-in course converted for copy-on-write edit. */
-const BUILTIN_EDIT_STASH = 'academy-builtin-module-edit';
-
-interface BuiltinEditStash {
+/** And one that ships with the Academy, already turned into an editable copy. */
+const BUILTIN_STASH = 'academy-builtin-module-edit';
+interface BuiltinStash {
   id: string;
   module: CreatorFundamentalModule;
 }
 
-/** Whether the other language is shown beside each field: a preference of the
- *  person translating, kept on this device like the autosave switch. */
-const COMPARE_KEY = 'creator-compare-languages';
-
 const uid = (p: string) => `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-const generateSlug = (title: string) =>
-  title.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').slice(0, 60);
+const EMPTY: Pair = { en: '', ar: '' };
 
 /* The names the editor used to give a new chapter and a new lesson. They were
    English, they were saved, and on a module written in Arabic they were all an
@@ -100,260 +86,114 @@ const generateSlug = (title: string) =>
 const OLD_PLACEHOLDER_NAMES = new Set(['New Chapter', 'New Section']);
 const withoutPlaceholder = (name: string | undefined): string => (name && OLD_PLACEHOLDER_NAMES.has(name.trim()) ? '' : name ?? '');
 
-/** Rough mm:ss reading/watch time so the viewer sidebar shows something sane. */
+/** Rough mm:ss reading and watching time, for the viewer's sidebar. */
 function estimateDuration(s: { markdownContent: LocalizedMarkdown; videoId?: string; videoMinutes?: number }): string {
   const body = mdFor(s.markdownContent, 'en') || mdFor(s.markdownContent, 'ar');
   const words = body.trim().split(/\s+/).filter(Boolean).length;
   const video = s.videoId ? (s.videoMinutes && s.videoMinutes > 0 ? s.videoMinutes : 4) : 0;
-  const mins = Math.max(1, Math.round(words / 180 + video));
-  return `${mins}:00`;
+  return `${Math.max(1, Math.round(words / 180 + video))}:00`;
 }
 
-const ModuleEditor: React.FC<ModuleEditorProps> = ({ kind }) => {
+interface Fields {
+  title: Pair;
+  description: Pair;
+  coAuthorIds: string[];
+  slug: string;
+  /** What it is written in, the main language first. */
+  languages: Lang[];
+  difficulty: Difficulty;
+  domain: ModuleDomain;
+  estimatedHours: number;
+  color: string;
+  cover: string;
+  tags: string[];
+  showInModules: boolean;
+  chapters: CreatorModuleChapter[];
+  labs: ModuleLab[];
+}
+
+function chaptersOf(mod: CreatorFundamentalModule): CreatorModuleChapter[] {
+  if (mod.chapters?.length) {
+    return mod.chapters.map((ch) => ({
+      ...ch,
+      title: withoutPlaceholder(ch.title),
+      sections: ch.sections.map((s) => ({
+        ...s,
+        title: withoutPlaceholder(s.title),
+        markdownContent: toLocalizedMarkdown(s.markdownContent),
+      })),
+    }));
+  }
+  // Written before chapters existed: one body.
+  if (mod.markdownContent) {
+    const lesson = { id: uid('sec'), title: 'Overview', subtitle: '', videoId: mod.videoId || '', markdownContent: toLocalizedMarkdown(mod.markdownContent) };
+    return [{ id: uid('ch'), title: mod.title.en || 'Chapter 1', sections: [lesson] }];
+  }
+  return [newChapter()];
+}
+
+const Editor: React.FC<{ kind: ModuleKind }> = ({ kind }) => {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { toast, ToastContainer } = useToast();
+  const [params] = useSearchParams();
   const { user } = useAuth();
-  const tr = useTr();
-  const interfaceLang = useInterfaceLang();
-  const isEditing = !!id;
-  const isOS = kind === 'os';
-  /* Editing someone else's module in place, ownership kept. Two ways here:
-   * platform moderation (?admin=1) or a share the owner gave you (?shared=1).
-   * The client only checks the stash; the server authorises every write on its
-   * own, by role or by grant. */
-  const isAdminEdit = searchParams.get('admin') === '1' || searchParams.get('shared') === '1';
-  const viaShare = searchParams.get('shared') === '1';
-  // Admin editing a built-in course: first save creates a DB override (copy-on-write).
-  const isBuiltinEdit = searchParams.get('builtin') === '1' && user?.role === 'admin';
+  const { lang: ui } = useLang();
+  const t = (en: string, ar: string) => (ui === 'ar' ? ar : en);
+  const studio = MODULE_STUDIOS[kind];
+  const type = studioType(TYPE_ID[kind]);
+  /* Someone else's module, edited in place with its author kept. The server
+     allows each write or refuses it. */
+  const foreign = params.get('admin') === '1' || params.get('shared') === '1';
+  // An admin opening a module that ships with the Academy.
+  const builtin = params.get('builtin') === '1' && user?.role === 'admin';
 
-  const getById = isOS ? getOSModuleById : getStandaloneModuleById;
-  const saveModule = isOS ? saveOSModule : saveStandaloneModule;
-  const listRoute = isOS ? '/creators/os-modules' : '/creators/modules';
-  const noun = isOS ? 'OS Module' : 'Module';
-  const nounAr = isOS ? 'وحدة أنظمة التشغيل' : 'الوحدة';
+  const [fields, setFields] = useState<Fields>(() => ({
+    title: EMPTY,
+    description: EMPTY,
+    coAuthorIds: [],
+    slug: '',
+    /* Someone using the Studio in Arabic is most likely about to write in it. */
+    languages: [ui],
+    difficulty: 'Beginner',
+    domain: 'general',
+    estimatedHours: 1,
+    color: studio.color,
+    cover: '',
+    tags: [],
+    showInModules: true,
+    chapters: [newChapter()],
+    labs: [],
+  }));
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((f) => ({ ...f, [key]: value }));
 
-  const [titleEn, setTitleEn] = useState('');
-  const [titleAr, setTitleAr] = useState('');
-  const [descEn, setDescEn] = useState('');
-  const [descAr, setDescAr] = useState('');
-  const [slug, setSlug] = useState('');
-  const [difficulty, setDifficulty] = useState<Difficulty>('Beginner');
-  const [tags, setTags] = useState<string[]>([]);
-  const [author, setAuthor] = useState('CyberKhana');
-  const [estimatedHours, setEstimatedHours] = useState(1);
-  const [iconColor, setIconColor] = useState(isOS ? '#f3a43a' : '#34d399');
-  const [coverImage, setCoverImage] = useState('');
-  const [domain, setDomain] = useState<ModuleDomain>('general');
-  const [showInModules, setShowInModules] = useState(true);
-  const [status, setStatus] = useState<ContentStatus>('draft');
-  const [chapters, setChapters] = useState<CreatorModuleChapter[]>([]);
-  const [labs, setLabs] = useState<ModuleLab[]>([]);
-  const [selected, setSelected] = useState<LessonSelection | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [existing, setExisting] = useState<CreatorFundamentalModule | null>(null);
-  /* The languages the module is written in, the main one first, and the one
-     being written right now. Every text field on every tab follows the second
-     (services/contentLang.ts has the rule). */
-  const [languages, setLanguages] = useState<Lang[]>(['en']);
-  const [contentLang, setContentLang] = useState<Lang>('en');
-  const [compare, setCompare] = useState(() => {
-    try { return localStorage.getItem(COMPARE_KEY) === 'true'; } catch { return false; }
-  });
+  const [tab, setTab] = useState('details');
+  const [selected, setSelected] = useState<LessonSelection | null>({ ci: 0, si: 0 });
   const [openLabId, setOpenLabId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'details' | 'content' | 'lab'>('details');
-  const [adminCtx, setAdminCtx] = useState<{
-    ownerId: string;
-    ownerName: string;
-    bucket: AdminModuleBucket;
-  } | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [owner, setOwner] = useState<{ ownerId: string; ownerName: string } | null>(null);
+  const saved = useRef<CreatorFundamentalModule | null>(null);
+  const [ownId] = useState(() => id ?? uid('mod'));
 
-  const mainLang = languages[0] ?? 'en';
-  const editing: EditingLanguage = useMemo(
-    () => ({ lang: languages.includes(contentLang) ? contentLang : mainLang, languages, compare }),
-    [contentLang, languages, compare, mainLang]
-  );
+  const { title, description, languages, chapters, labs } = fields;
+  const { editing, language } = useWritingLanguage(languages);
+  const { lang } = editing;
 
-  // Load existing
-  useEffect(() => {
-    if (id) {
-      // Admin editing a foreign module: the list page stashed the full module
-      // (+ its owner) (services/studioStash.ts). Fall back to a normal own-bucket load.
-      let mod: CreatorFundamentalModule | undefined;
-      if (isBuiltinEdit) {
-        // Built-in course converted by the list page; save creates the override.
-        try {
-          const raw = stashGet(BUILTIN_EDIT_STASH);
-          const stash: BuiltinEditStash | null = raw ? JSON.parse(raw) : null;
-          if (stash && stash.id === id && stash.module) mod = stash.module;
-        } catch {
-          /* fall through */
-        }
-        if (!mod) {
-          toast('error', tr('Could not open this course for editing. Open it again from the list.', 'تعذّر فتح هذه الدورة للتعديل. افتحها من القائمة مجددًا.'));
-          navigate(listRoute);
-          return;
-        }
-      } else if (isAdminEdit) {
-        try {
-          const raw = stashGet(ADMIN_EDIT_STASH);
-          const stash: AdminEditStash | null = raw ? JSON.parse(raw) : null;
-          if (stash && stash.id === id && stash.module) {
-            mod = stash.module;
-            setAdminCtx({ ownerId: stash.ownerId, ownerName: stash.ownerName, bucket: stash.bucket });
-          }
-        } catch {
-          /* fall through to own-bucket load */
-        }
-        if (!mod) {
-          toast('error', tr('Could not open this module for editing. Open it again from the list.', 'تعذّر فتح هذه الوحدة للتعديل. افتحها من القائمة مجددًا.'));
-          navigate(listRoute);
-          return;
-        }
-      } else {
-        mod = getById(id);
-      }
-      if (mod) {
-        const written = moduleLanguages(mod);
-        setExisting(mod);
-        setLanguages(written);
-        setContentLang(written[0]);
-        setTitleEn(mod.title.en);
-        setTitleAr(mod.title.ar);
-        setDescEn(mod.description.en);
-        setDescAr(mod.description.ar);
-        setSlug(mod.slug);
-        setDifficulty(mod.difficulty);
-        setTags(mod.tags);
-        setAuthor(mod.author);
-        setEstimatedHours(mod.estimatedHours);
-        setIconColor(mod.iconColor);
-        setCoverImage(mod.coverImage || '');
-        setDomain(mod.domain ?? 'general');
-        setShowInModules(mod.showInModules);
-        setStatus(statusOf(mod));
-        setLabs(mod.labs ?? []);
-        // chapters: prefer structured, fall back to legacy single markdown
-        if (mod.chapters && mod.chapters.length) {
-          setChapters(
-            mod.chapters.map((ch) => ({
-              ...ch,
-              title: withoutPlaceholder(ch.title),
-              sections: ch.sections.map((s) => ({
-                ...s,
-                title: withoutPlaceholder(s.title),
-                markdownContent: toLocalizedMarkdown(s.markdownContent),
-              })),
-            }))
-          );
-        } else if (mod.markdownContent) {
-          setChapters([
-            { id: uid('ch'), title: mod.title.en || 'Chapter 1', sections: [{ id: uid('sec'), title: 'Overview', subtitle: '', videoId: mod.videoId || '', markdownContent: toLocalizedMarkdown(mod.markdownContent) }] },
-          ]);
-        } else {
-          setChapters([newChapter()]);
-        }
-      }
-    } else {
-      /* A new module starts out in the language its creator works in: someone
-         using the Studio in Arabic is most likely about to write in Arabic. */
-      setLanguages([interfaceLang]);
-      setContentLang(interfaceLang);
-      setChapters([newChapter()]);
-    }
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* ── The module as it is saved, and as learners are sent it ── */
+  const build = (status: ContentStatus): CreatorFundamentalModule => {
+    const before = saved.current;
+    const authorName = before?.authorName || user?.displayName || 'CyberKhana';
+    /* The address it is reached at. With no English title to make one from,
+       its own id serves: it is already Latin, and there is only one. */
+    const slug = before && fields.slug === before.slug ? before.slug : slugFrom(fields.slug) || slugFrom(title.en) || ownId;
 
-  /* Auto-slug for new. A slug is Latin letters, so it can only follow an
-     English title; with none, whatever is in the box stays, and saving gives
-     the module one if it is still empty. */
-  useEffect(() => {
-    if (isEditing) return;
-    const fromTitle = generateSlug(titleEn);
-    if (fromTitle) setSlug(fromTitle);
-  }, [titleEn, isEditing]);
+    const lessons = chapters.flatMap((c) => c.sections);
+    const hasVideo = lessons.some((s) => s.videoId);
+    const hasWords = lessons.some((s) => (mdFor(s.markdownContent, 'en') || mdFor(s.markdownContent, 'ar')).trim());
 
-  // Keep a valid selection
-  useEffect(() => {
-    if (chapters.length && !selected) setSelected({ ci: 0, si: 0 });
-  }, [chapters, selected]);
-
-  useEffect(() => {
-    try { localStorage.setItem(COMPARE_KEY, String(compare)); } catch { /* preference is optional */ }
-  }, [compare]);
-
-  const totalSections = useMemo(() => chapters.reduce((s, c) => s + c.sections.length, 0), [chapters]);
-
-  const title = pairOf(titleEn, titleAr);
-  const description = pairOf(descEn, descAr);
-
-  /* Every lesson, flattened and labelled by its chapter, so a lab can be
-   * placed after one of them by name rather than by id. */
-  const sectionOptions = useMemo(
-    () =>
-      chapters.flatMap((ch, ci) =>
-        ch.sections.map((s) => ({
-          id: s.id,
-          label: `${pickText(pairOf(ch.title, ch.titleAr), editing.lang) || tr(`Chapter ${ci + 1}`, `الفصل ${ci + 1}`)} / ${
-            pickText(pairOf(s.title, s.titleAr), editing.lang) || tr('Untitled lesson', 'درس بلا عنوان')
-          }`,
-        }))
-      ),
-    [chapters, editing.lang] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-
-  /* What the second language still lacks, for the bar above the tabs and for
-     the question asked before publishing. Nothing to report on a module
-     written in one language. */
-  const report = useMemo(
-    () => (languages.length === 2 ? translationReport({ title, description, chapters, labs }, languages[1]) : null),
-    [languages, titleEn, titleAr, descEn, descAr, chapters, labs] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-
-  const changeLanguages = (next: Lang[]) => {
-    setLanguages(next);
-    if (!next.includes(contentLang)) setContentLang(next[0]);
-  };
-
-  /** Take the creator to something that is not translated yet. */
-  const openGap = (gap: Gap, lang: Lang) => {
-    setContentLang(lang);
-    if (gap.target.tab === 'details') setTab('details');
-    else if (gap.target.tab === 'lab') {
-      setOpenLabId(gap.target.labId);
-      setTab('lab');
-    } else {
-      setSelected({ ci: gap.target.ci, si: gap.target.si ?? 0 });
-      setTab('content');
-    }
-  };
-
-  /* ── Build the full module object from the current editor state ── */
-  const buildModule = (): CreatorFundamentalModule => {
-    const resolvedAuthorName = existing?.authorName || user?.displayName || author;
-    // OS modules are pinned to their pillar; standalone modules are free-topic
-    // ('general') — legacy categories are preserved on edit.
-    const cat = isOS ? 'operating-systems' : existing?.category ?? 'general';
-    const moduleId = existing?.id || uid('mod');
-    /* The address the module is reached at. With no English title to make one
-       from, the module's own id serves: it is already Latin and unique. */
-    const resolvedSlug = slug.trim() || generateSlug(titleEn) || moduleId;
-
-    // Derive a content type from the sections
-    const hasVideo = chapters.some((c) => c.sections.some((s) => s.videoId));
-    const hasText = chapters.some((c) =>
-      c.sections.some((s) => (mdFor(s.markdownContent, 'en') || mdFor(s.markdownContent, 'ar')).trim())
-    );
-    const contentType: CreatorFundamentalModule['contentType'] =
-      hasVideo && hasText ? 'mixed' : hasVideo ? 'video' : 'text';
-
-    /* ── Labs ──
-     * A lab is a stop in the course, not a separate screen, so it is flattened
+    /* A lab is a stop in the course, not a separate screen, so it is flattened
      * into courseData as a lecture like everything else. That is what puts it
-     * in the sidebar, in the progress count and in "next lesson" for free: the
-     * viewer's only special case is rendering a lab body instead of a lesson
-     * one. Stubs are dropped by cleanLabs, since a lab with nothing in it is
-     * worse in the sidebar than no lab at all.
+     * in the sidebar, in the progress count and in "next lesson" for free.
+     * Unfinished ones are left out by cleanLabs, since a lab with nothing in it
+     * is worse in the sidebar than no lab at all.
      *
      * courseData is what learners are sent, so every text in it goes through
      * services/moduleLocalize.ts: the module's languages decide what is sent,
@@ -371,7 +211,6 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({ kind }) => {
       lab,
     });
 
-    // Flatten to courseData so the existing viewer can render it
     const courseModules = chapters.map((ch, ci) => {
       const chapterName = servedName(pairOf(ch.title, ch.titleAr), languages, UNNAMED.chapter(ci + 1));
       return {
@@ -398,416 +237,387 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({ kind }) => {
             quizQuestions: quiz.length ? quiz : undefined,
             markdownContent: body,
           };
-          const pinned = readyLabs.filter(
-            (lab) => lab.placement.at === 'after-section' && lab.placement.sectionId === s.id
-          );
+          const pinned = readyLabs.filter((lab) => lab.placement.at === 'after-section' && lab.placement.sectionId === s.id);
           return [lecture, ...pinned.map(labLecture)];
         }),
       };
     });
 
-    /* Labs placed at the end, plus any that were pinned to a section the author
-     * has since deleted. An orphaned lab moves to the end rather than vanishing
-     * with the section it was attached to. */
-    const sectionIds = new Set(chapters.flatMap((c) => c.sections.map((s) => s.id)));
-    const trailingLabs = readyLabs.filter(
-      (lab) => lab.placement.at === 'end' || !sectionIds.has(lab.placement.sectionId)
-    );
+    /* Labs placed at the end, plus any pinned to a lesson that has since been
+     * deleted: those move to the end rather than vanishing with it. */
+    const lessonIds = new Set(lessons.map((s) => s.id));
+    const trailingLabs = readyLabs.filter((lab) => lab.placement.at === 'end' || !lessonIds.has(lab.placement.sectionId));
     const labsChapter = servedName(pairOf('', ''), languages, UNNAMED.labs(trailingLabs.length));
-
     const courseData = {
-      id: resolvedSlug,
+      id: slug,
       title: servedText(title, languages).text,
       description: servedText(description, languages).text,
       modules: [
         ...courseModules,
         ...(trailingLabs.length
-          ? [
-              {
-                id: `${resolvedSlug}-labs`,
-                title: labsChapter.text,
-                titleAr: labsChapter.textAr,
-                lectures: trailingLabs.map(labLecture),
-              },
-            ]
+          ? [{ id: `${slug}-labs`, title: labsChapter.text, titleAr: labsChapter.textAr, lectures: trailingLabs.map(labLecture) }]
           : []),
       ],
     };
 
-    const totalQuizzes = chapters.reduce(
-      (sum, c) => sum + c.sections.filter((s) => cleanQuiz(s.quiz).length > 0).length,
-      0
-    );
-
+    // The single body of an old module has become its first lesson.
+    const { markdownContent: _body, videoId: _video, ...rest } = before ?? ({} as Partial<CreatorFundamentalModule>);
     return {
-      id: moduleId,
-      slug: resolvedSlug,
-      title: { en: titleEn, ar: titleAr },
-      description: { en: descEn, ar: descAr },
+      ...rest,
+      ...(before
+        ? { isCreatorContent: true as const, authorName, createdAt: before.createdAt }
+        : makeCreatorMeta(status, authorName)),
+      id: ownId,
+      slug,
+      title,
+      description,
+      coAuthorIds: fields.coAuthorIds,
       languages,
-      category: cat,
-      contentType,
-      difficulty,
-      tags,
-      author,
-      estimatedHours,
-      coverImage: coverImage || undefined,
-      domain,
-      // Labs are stops too, so the header count matches what the sidebar lists.
-      totalLessons: totalSections + readyLabs.length,
+      /* An OS module belongs to its section. Any other is free, and an older
+         one keeps the category it had. */
+      category: kind === 'standalone' ? before?.category ?? 'general' : studio.category,
+      contentType: hasVideo && hasWords ? 'mixed' : hasVideo ? 'video' : 'text',
+      difficulty: fields.difficulty,
+      tags: fields.tags,
+      author: before?.author || 'CyberKhana',
+      estimatedHours: fields.estimatedHours,
+      coverImage: fields.cover || undefined,
+      domain: fields.domain,
+      // Labs are stops too, so the count matches what the sidebar lists.
+      totalLessons: lessons.length + readyLabs.length,
       totalModules: chapters.length,
-      totalQuizzes,
+      totalQuizzes: lessons.filter((s) => cleanQuiz(s.quiz).length > 0).length,
       totalLabs: readyLabs.length,
-      iconColor,
+      iconColor: fields.color,
       courseData,
       chapters,
-      // Keep unfinished lab drafts in the editor; courseData contains only
-      // complete labs, so students never see a stub.
+      // Unfinished labs stay in the Studio. courseData has only finished ones.
       labs,
-      showInModules: isOS ? showInModules : true,
-      ...(existing
-        ? {
-            isCreatorContent: true as const,
-            isPublished: status === 'published',
-            status,
-            authorName: resolvedAuthorName,
-            createdAt: existing.createdAt,
-            updatedAt: new Date().toISOString(),
-          }
-        : makeCreatorMeta(status, resolvedAuthorName)),
+      showInModules: kind === 'os' ? fields.showInModules : true,
+      status,
+      isPublished: status === 'published',
+      updatedAt: new Date().toISOString(),
     };
   };
 
-  /** The one thing a module cannot be saved without: a title in the language
-   *  it is written in. Says so, and takes the creator to the box. */
-  const hasMainTitle = (silent: boolean): boolean => {
-    if (exactText(title, mainLang)) return true;
-    if (!silent) {
-      setContentLang(mainLang);
-      setTab('details');
-      toast(
-        'error',
-        mainLang === 'ar'
-          ? tr('Give the module a title in Arabic first.', 'أضف عنوانًا للوحدة بالعربية أولًا.')
-          : tr('Give the module a title in English first.', 'أضف عنوانًا للوحدة بالإنجليزية أولًا.')
-      );
+  const persist = async (status: ContentStatus) => {
+    const mod = build(status);
+    if (owner) {
+      await saveModuleAsAdmin(owner.ownerId, studio.bucket, mod);
+      const stash: ForeignStash = { id: ownId, ...owner, bucket: studio.bucket, module: mod };
+      stashSet(FOREIGN_STASH, JSON.stringify(stash));
+      saved.current = mod;
+      return { updatedAt: mod.updatedAt };
     }
-    return false;
+    studio.save(mod);
+    saved.current = studio.getById(ownId) ?? mod;
+    return { updatedAt: saved.current.updatedAt, path: id ? undefined : `${studio.route}/edit/${ownId}` };
   };
 
-  /* ── Save ── */
-  const handleSave = async (silent = false) => {
-    if (isSaving) return;
-    if (!hasMainTitle(silent)) return;
-    if (totalSections === 0) {
-      if (!silent) { setTab('content'); toast('error', tr('Add at least one lesson.', 'أضف درسًا واحدًا على الأقل.')); }
-      return;
-    }
+  const editor = useStudioEditor({
+    snapshot: JSON.stringify(fields),
+    restore: (text) => setFields((f) => ({ ...f, ...(JSON.parse(text) as Partial<Fields>) })),
+    persist,
+    existing: !!id,
+    worthKeeping: hasText(title.en) || hasText(title.ar) || labs.length > 0 || chapters.some((c) => c.sections.some(lessonHasContent)),
+    remote: !!owner,
+    stored: owner ? null : { bucket: studio.bucket, key: ownId },
+    heldKey: `${owner ? `${owner.ownerId}:` : ''}${CONTENT_KIND[kind]}:${ownId}`,
+  });
 
-    setIsSaving(true);
-    const built = buildModule();
-    const saved = status === 'published' ? tr(`${noun} published.`, `نُشرت ${nounAr}.`) : tr(`${noun} saved.`, `حُفظت ${nounAr}.`);
-
-    // Admin edit: write back into the original author's bucket via the server.
-    if (adminCtx) {
-      try {
-        await saveModuleAsAdmin(adminCtx.ownerId, adminCtx.bucket, built);
-        stashSet(ADMIN_EDIT_STASH, JSON.stringify({ id: built.id, ...adminCtx, module: built }));
-        setExisting(built);
-        if (!silent) toast('success', saved);
-      } catch (err) {
-        toast('error', err instanceof Error ? err.message : tr('Could not save this module.', 'تعذّر حفظ هذه الوحدة.'));
-      } finally {
-        setIsSaving(false);
+  useEffect(() => {
+    if (!id || saved.current) return;
+    let mod = foreign ? undefined : studio.getById(id);
+    let base = mod?.updatedAt ?? '';
+    try {
+      if (!mod && builtin) {
+        const stash = JSON.parse(stashGet(BUILTIN_STASH) ?? 'null') as BuiltinStash | null;
+        if (stash?.id === id) mod = stash.module;
+        base = 'builtin';
       }
+      if (foreign) {
+        const stash = JSON.parse(stashGet(FOREIGN_STASH) ?? 'null') as ForeignStash | null;
+        if (stash?.id === id && stash.module && stash.bucket === studio.bucket) {
+          mod = stash.module;
+          base = mod.updatedAt ?? '';
+          setOwner({ ownerId: stash.ownerId, ownerName: stash.ownerName });
+        }
+      }
+    } catch {
+      /* nothing usable was handed over: said below */
+    }
+    if (!mod) {
+      setMissing(true);
       return;
     }
+    saved.current = mod;
+    setFields({
+      title: pairOf(mod.title.en, mod.title.ar),
+      description: pairOf(mod.description?.en, mod.description?.ar),
+      coAuthorIds: mod.coAuthorIds ?? [],
+      slug: mod.slug,
+      languages: moduleLanguages(mod),
+      difficulty: mod.difficulty,
+      domain: mod.domain ?? 'general',
+      estimatedHours: mod.estimatedHours,
+      color: mod.iconColor || studio.color,
+      cover: mod.coverImage ?? '',
+      tags: mod.tags ?? [],
+      showInModules: mod.showInModules,
+      chapters: chaptersOf(mod),
+      labs: mod.labs ?? [],
+    });
+    editor.loaded({ status: builtin && base === 'builtin' ? 'published' : statusOf(mod), updatedAt: base });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Normal own-bucket save. Copy-on-write of a built-in course lands here too:
-    // it writes a fresh, published DB module (owned by this admin) that overrides
-    // the static original.
-    saveModule(built);
-    if (isBuiltinEdit) stashSet(BUILTIN_EDIT_STASH, JSON.stringify({ id: built.id, module: built }));
-    setExisting(built);
-    if (!slug.trim()) setSlug(built.slug);
-    setIsSaving(false);
-    if (!silent) toast('success', saved);
-    if (!id) navigate(`${listRoute}/edit/${built.id}`, { replace: true });
+  /* What the second language still lacks. Nothing to report on a module
+     written in one. */
+  const report = useMemo(
+    () => (languages.length === 2 ? translationReport({ title, description, chapters, labs }, languages[1]) : null),
+    [languages, title, description, chapters, labs]
+  );
+
+  const at = selected ? chapters[selected.ci]?.sections[selected.si] : undefined;
+  const lesson = useDeferredValue(at);
+
+  /* Every lesson, by its chapter, so a lab can be placed after one by name. */
+  const lessonOptions = useMemo(
+    () =>
+      chapters.flatMap((ch, ci) =>
+        ch.sections.map((s) => ({
+          id: s.id,
+          label: `${pickText(pairOf(ch.title, ch.titleAr), lang) || (ui === 'ar' ? `الفصل ${ci + 1}` : `Chapter ${ci + 1}`)} / ${
+            pickText(pairOf(s.title, s.titleAr), lang) || (ui === 'ar' ? 'درس بلا عنوان' : 'Untitled lesson')
+          }`,
+        }))
+      ),
+    [chapters, lang, ui]
+  );
+
+  if (missing) return <MissingItem type={type} foreign={foreign || builtin} />;
+
+  const live = editor.status === 'published';
+
+  const openGap = (gap: Gap) => {
+    if (report) language.onChange(report.language);
+    if (gap.target.tab === 'content') setSelected({ ci: gap.target.ci, si: gap.target.si ?? 0 });
+    if (gap.target.tab === 'lab') setOpenLabId(gap.target.labId);
+    setTab(gap.target.tab);
   };
-
-  /* Publishing is the moment a half-done translation starts reaching people,
-     so that is when it is asked about: once, plainly, with the way to carry on
-     regardless. Nothing is blocked. A module can go out in one language and
-     gain the other lesson by lesson. */
-  const changeStatus = async (next: ContentStatus) => {
-    if (next === 'published' && status !== 'published' && report && report.gaps.length > 0) {
-      const second = report.language;
-      const count = report.gaps.length;
-      const ok = await confirmDialog({
-        title:
-          second === 'ar'
-            ? tr('Publish with the Arabic unfinished?', 'النشر قبل اكتمال العربية؟')
-            : tr('Publish with the English unfinished?', 'النشر قبل اكتمال الإنجليزية؟'),
-        message:
-          second === 'ar'
-            ? tr(
-                `${count} ${count === 1 ? 'part is' : 'parts are'} not in Arabic yet. Learners reading in Arabic will be shown the English for ${count === 1 ? 'it' : 'those'}, with a note saying so.`,
-                `عدد الأجزاء التي لم تُكتب بالعربية بعد: ${count}. من يقرأ بالعربية سيرى النص الإنجليزي بدلًا منها مع ملاحظة توضّح ذلك.`
-              )
-            : tr(
-                `${count} ${count === 1 ? 'part is' : 'parts are'} not in English yet. Learners reading in English will be shown the Arabic for ${count === 1 ? 'it' : 'those'}, with a note saying so.`,
-                `عدد الأجزاء التي لم تُكتب بالإنجليزية بعد: ${count}. من يقرأ بالإنجليزية سيرى النص العربي بدلًا منها مع ملاحظة توضّح ذلك.`
-              ),
-        confirmLabel: tr('Publish anyway', 'انشر على أي حال'),
-        cancelLabel: tr('Keep translating', 'تابع الترجمة'),
-      });
-      if (!ok) return;
+  const openEmptyLesson = () => {
+    for (const [ci, chapter] of chapters.entries()) {
+      const si = chapter.sections.findIndex((s) => !lessonHasContent(s));
+      if (si >= 0) {
+        setSelected({ ci, si });
+        break;
+      }
     }
-    setStatus(next);
+    setTab('content');
   };
 
-  /* ── Preview as published: snapshot the current (unsaved) draft and open it
-   * in the real student viewer in a new tab. ── */
-  const handlePreview = async () => {
-    if (!hasMainTitle(false)) return;
-    if (totalSections === 0) {
-      setTab('content');
-      toast('error', tr('Add at least one lesson to preview.', 'أضف درسًا واحدًا على الأقل للمعاينة.'));
+  const addLanguage = async () => {
+    const added = otherLang(languages[0]);
+    const ok = await confirmDialog({
+      title: added === 'ar' ? t('Write this module in Arabic too?', 'كتابة هذه الوحدة بالعربية أيضًا؟') : t('Write this module in English too?', 'كتابة هذه الوحدة بالإنجليزية أيضًا؟'),
+      message:
+        added === 'ar'
+          ? t(
+              'Every field gets a place for the Arabic. Until a part is translated, learners reading in Arabic see the English there.',
+              'سيكون لكل حقل نص عربي. وحتى يُترجم أي جزء، يرى من يقرأ بالعربية النص الإنجليزي مكانه.'
+            )
+          : t(
+              'Every field gets a place for the English. Until a part is translated, learners reading in English see the Arabic there.',
+              'سيكون لكل حقل نص إنجليزي. وحتى يُترجم أي جزء، يرى من يقرأ بالإنجليزية النص العربي مكانه.'
+            ),
+      confirmLabel: added === 'ar' ? t('Add Arabic', 'أضف العربية') : t('Add English', 'أضف الإنجليزية'),
+      cancelLabel: t('Not now', 'ليس الآن'),
+      tone: 'default',
+    });
+    if (!ok) return;
+    setFields((f) => ({ ...f, languages: [f.languages[0], added] }));
+    language.onChange(added);
+  };
+
+  /* The module as it stands, in the viewer learners use, in a tab of its own. */
+  const previewWhole = async () => {
+    const people = authorsById(fields.coAuthorIds);
+    const mod = { ...build(editor.status), ...(people.length ? { _coAuthors: people } : {}) };
+    if (await setModulePreview(JSON.stringify(mod))) {
+      window.open(`${window.location.origin}${window.location.pathname}#/fundamentals/module/__preview__`, '_blank', 'noopener');
       return;
     }
-    if (!(await setModulePreview(JSON.stringify(buildModule())))) {
-      toast('error', tr('Could not open the preview.', 'تعذّر فتح المعاينة.'));
-      return;
-    }
-    window.open(
-      `${window.location.origin}${window.location.pathname}#/fundamentals/module/__preview__`,
-      '_blank',
-      'noopener'
-    );
+    await confirmDialog({
+      title: t("The preview couldn't be opened", 'تعذّر فتح المعاينة'),
+      message: t('This browser is out of space for it. Nothing you wrote is affected.', 'لا توجد مساحة كافية لها في هذا المتصفح. لم يتأثر شيء مما كتبته.'),
+      confirmLabel: t('OK', 'حسنًا'),
+      cancelLabel: t('Close', 'إغلاق'),
+      tone: 'default',
+    });
   };
 
-  const tabCls = (on: boolean, amber = false) =>
-    `flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
-      on
-        ? amber
-          ? 'bg-[#f3a43a]/12 text-[#f3a43a] border border-[#f3a43a]/30'
-          : 'bg-[#00a859]/12 text-[#00a859] border border-[#00a859]/30'
-        : 'text-[#8592ad] hover:text-[#d2d7e3] border border-transparent'
-    }`;
+  const bilingual = languages.length === 2;
+  let preview: EditorPreview | undefined;
+  if (tab === 'content' && lesson) {
+    const body = toLocalizedMarkdown(lesson.markdownContent);
+    const name = pairOf(lesson.title, lesson.titleAr);
+    const subtitle = pickText(pairOf(lesson.subtitle, lesson.subtitleAr), lang);
+    preview = {
+      lang,
+      borrowed: bilingual && isFallback(body, lang),
+      title: pickText(name, lang) || t('Untitled lesson', 'درس بلا عنوان'),
+      body: (
+        <>
+          {subtitle && <p className="-mt-2 mb-4 text-sm leading-relaxed text-[#9aa5bf]">{subtitle}</p>}
+          {lesson.videoId && <LessonVideo videoId={lesson.videoId} title={t('Lesson video', 'فيديو الدرس')} className="mb-6" />}
+          <MarkdownPreview content={pickText(body, lang)} />
+        </>
+      ),
+    };
+  } else if (tab === 'details') {
+    preview = {
+      lang,
+      borrowed: bilingual && isFallback(title, lang),
+      title: pickText(title, lang) || t('Untitled module', 'وحدة بلا عنوان'),
+      body: (
+        <>
+          {pickText(description, lang) && <p className="text-sm leading-relaxed text-[#b4bcd0]">{pickText(description, lang)}</p>}
+          <ol className="mt-5 space-y-4">
+            {chapters.map((ch, ci) => (
+              <li key={ch.id}>
+                <p className="text-sm font-semibold text-[#f3f6ff]">
+                  <bdi>{pickText(pairOf(ch.title, ch.titleAr), lang) || (lang === 'ar' ? `الفصل ${ci + 1}` : `Chapter ${ci + 1}`)}</bdi>
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {ch.sections.map((s) => (
+                    <li key={s.id} className="text-sm text-[#b4bcd0]">
+                      <bdi>{pickText(pairOf(s.title, s.titleAr), lang) || (lang === 'ar' ? 'درس بلا عنوان' : 'Untitled lesson')}</bdi>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </>
+      ),
+    };
+  }
 
   return (
-    <CreatorLayout
-      title={isEditing ? tr(`Edit ${noun}`, `تعديل ${nounAr}`) : tr(`New ${noun}`, isOS ? 'وحدة أنظمة تشغيل جديدة' : 'وحدة جديدة')}
-      subtitle={pickText(title, editing.lang) || undefined}
-      backTo={listRoute}
-      backLabel={isOS ? tr('OS & Modules', 'أنظمة التشغيل والوحدات') : tr('Modules', 'الوحدات')}
-      onSave={handleSave}
-      autoSaveSnapshot={JSON.stringify([titleEn, titleAr, descEn, descAr, slug, difficulty, tags, author, estimatedHours, iconColor, coverImage, domain, showInModules, status, chapters, labs, languages])}
-      isSaving={isSaving}
-      onPreview={handlePreview}
-      status={status}
-      onStatusChange={(next) => void changeStatus(next)}
+    <EditorFrame
+      editor={editor}
+      type={type}
+      title={pickText(title, ui)}
+      untitled={kind === 'os' ? t('New OS module', 'وحدة نظام تشغيل جديدة') : t('New module', 'وحدة جديدة')}
+      tabs={[
+        { id: 'details', label: t('Details', 'التفاصيل') },
+        { id: 'content', label: t('Lessons', 'الدروس') },
+        { id: 'lab', label: t('Labs', 'المختبرات') },
+      ]}
+      tab={tab}
+      onTab={setTab}
+      checks={moduleChecks({ title, languages, slug: fields.slug, chapters, labs, report }, ui)}
+      checkActions={{
+        lessons: { label: t('Fix', 'أصلحه'), closes: true, run: openEmptyLesson },
+        ...(report?.gaps[0] ? { translation: { label: t('Open', 'افتحه'), closes: true, run: () => openGap(report.gaps[0]) } } : {}),
+      }}
+      language={{ ...language, onAdd: () => void addLanguage() }}
+      preview={preview}
+      roomy
+      menu={[{ id: 'whole', label: t('Preview the whole module', 'معاينة الوحدة كاملة'), icon: MonitorPlay, run: previewWhole }]}
+      learnerHref={saved.current ? `#${modulePath(saved.current)}` : undefined}
+      original={fundamentalModules.some((m) => m.id === id)}
+      notice={<OwnerNote owner={owner} builtin={builtin && !owner} what={{ en: 'module', ar: 'وحدة' }} />}
     >
-      <ToastContainer />
+      {report && lang === report.language && <TranslationGaps report={report} onOpen={openGap} />}
 
-      {/* ── Built-in copy-on-write banner ── */}
-      {isBuiltinEdit && !adminCtx && (
-        <div className="flex items-start gap-3 rounded-lg border border-[#9fef00]/30 bg-[#9fef00]/10 px-4 py-3">
-          <BookOpen size={16} className="text-[#9fef00] mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-[#d2d7e3]">
-            <span className="font-bold text-[#9fef00]">{tr('Editing a built-in course', 'تعديل دورة مضمّنة')}</span>
-            {tr(
-              ', saving creates an editable copy that replaces the original everywhere. Existing student progress is preserved.',
-              '، والحفظ ينشئ نسخة قابلة للتعديل تحل محل الأصل في كل مكان. يبقى تقدّم الطلاب كما هو.'
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Editing on someone else's behalf ── */}
-      {adminCtx && (
-        <div
-          className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${
-            viaShare ? 'border-[#60a5fa]/30 bg-[#60a5fa]/10' : 'border-[#f3a43a]/30 bg-[#f3a43a]/10'
-          }`}
-        >
-          <Layers
-            size={16}
-            className={`mt-0.5 flex-shrink-0 ${viaShare ? 'text-[#60a5fa]' : 'text-[#f3a43a]'}`}
-          />
-          <div className="text-xs text-[#d2d7e3]">
-            <span className={`font-bold ${viaShare ? 'text-[#60a5fa]' : 'text-[#f3a43a]'}`}>
-              {viaShare ? tr('Shared with you', 'مشاركة معك') : tr('Admin edit', 'تعديل إداري')}
-            </span>{' '}
-            {tr("you're editing", 'أنت تعدّل وحدة')} <span className="font-semibold text-[#f3f6ff]"><bdi>{adminCtx.ownerName}</bdi></span>
-            {tr("'s module. Authorship is kept; saving updates it for everyone who can see it.", '. يبقى التأليف باسمه، والحفظ يحدّثها لكل من يراها.')}
-          </div>
-        </div>
-      )}
-
-      {/* ── Tabs ── */}
-      <div className="creator-section-tabs grid grid-cols-3 sm:flex items-stretch gap-1 rounded-xl border border-[#263248] bg-[#0b1019] p-1">
-        <button type="button" onClick={() => setTab('details')} aria-pressed={tab === 'details'} className={tabCls(tab === 'details')}>
-          <FileText size={15} />
-          <span>{tr('Details', 'التفاصيل')}</span>
-        </button>
-        <button type="button" onClick={() => setTab('content')} aria-pressed={tab === 'content'} className={tabCls(tab === 'content')}>
-          <Layers size={15} />
-          <span>{tr('Lessons', 'الدروس')}</span>
-          {totalSections > 0 && (
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${tab === 'content' ? 'bg-[#00a859]/20 text-[#00a859]' : 'bg-[#1a2332] text-[#8592ad]'}`}>
-              {totalSections}
-            </span>
-          )}
-        </button>
-        <button type="button" onClick={() => setTab('lab')} aria-pressed={tab === 'lab'} className={tabCls(tab === 'lab', true)}>
-          <FlaskConical size={15} />
-          <span>{tr('Labs', 'المختبرات')}</span>
-          {labs.length > 0 && (
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                tab === 'lab' ? 'bg-[#f3a43a]/20 text-[#f3a43a]' : 'bg-[#1a2332] text-[#8592ad]'
-              }`}
-            >
-              {labs.length}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* ── The language being written, for every tab ── */}
-      <ContentLanguageBar
-        editing={editing}
-        onLang={setContentLang}
-        onCompare={setCompare}
-        report={report}
-        onOpenGap={openGap}
-        onChangeLanguages={() => setTab('details')}
-      />
-
-      {/* ── Metadata ── */}
       {tab === 'details' && (
-      <EnhancedCard padding="lg">
-        <h3 className="text-sm font-bold text-[#f3f6ff] mb-4">{tr('Details', 'التفاصيل')}</h3>
-        <div className="space-y-5">
-          <ModuleLanguagesField value={languages} onChange={changeLanguages} />
-
+        <Section>
           <LocalizedInput
-            label={tr('Title', 'العنوان')}
+            label={t('Title', 'العنوان')}
             value={title}
-            onChange={(next) => { setTitleEn(next.en); setTitleAr(next.ar); }}
+            onChange={(next) =>
+              setFields((f) => ({ ...f, title: next, slug: !live && f.slug === slugFrom(f.title.en) ? slugFrom(next.en) : f.slug }))
+            }
             editing={editing}
             required
-            placeholder={{ en: 'e.g. Windows Security Fundamentals', ar: 'مثل: أساسيات أمن ويندوز' }}
+            placeholder={{ en: 'Windows security fundamentals', ar: 'أساسيات أمن ويندوز' }}
           />
           <LocalizedInput
-            label={tr('Description', 'الوصف')}
+            label={t('Description', 'الوصف')}
             value={description}
-            onChange={(next) => { setDescEn(next.en); setDescAr(next.ar); }}
+            onChange={(v) => set('description', v)}
             editing={editing}
             multiline
-            placeholder={{ en: 'A sentence or two on what the module covers.', ar: 'جملة أو جملتان عمّا تتناوله الوحدة.' }}
+            placeholder={{ en: 'A sentence or two on what it covers', ar: 'جملة أو جملتان عمّا تتناوله الوحدة' }}
           />
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className={fieldLabelCls}>{tr('Slug', 'المسار')}</label>
-              <input value={slug} onChange={(e) => setSlug(e.target.value)} className={`${inputCls} font-mono`} dir="ltr" placeholder="windows-security" />
-            </div>
-            <div>
-              <label className={fieldLabelCls}>{tr('Difficulty', 'الصعوبة')}</label>
-              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as Difficulty)} className={inputCls}>
-                {DIFFICULTIES.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={fieldLabelCls}>{tr('Est. hours', 'الساعات التقديرية')}</label>
-              <input type="number" value={estimatedHours} onChange={(e) => setEstimatedHours(Number(e.target.value))} step="0.5" min="0.5" className={inputCls} dir="ltr" />
-            </div>
-            <div>
-              <label className={fieldLabelCls}>{tr('Accent', 'اللون')}</label>
-              <div className="flex items-center gap-2" dir="ltr">
-                <input type="color" value={iconColor} onChange={(e) => setIconColor(e.target.value)} className="w-9 h-9 rounded border border-[#263248] bg-transparent cursor-pointer flex-shrink-0" aria-label={tr('Accent colour', 'لون الوحدة')} />
-                <input value={iconColor} onChange={(e) => setIconColor(e.target.value)} className={`${inputCls} font-mono`} dir="ltr" aria-label={tr('Accent colour code', 'رمز لون الوحدة')} />
-              </div>
-            </div>
-          </div>
-          <p className="-mt-3 text-[11px] text-[#8592ad]">
-            {tr(
-              "The slug is the module's address: Latin letters, numbers and hyphens. Leave it empty and it is filled in when you save.",
-              'المسار هو عنوان الوحدة في الرابط: أحرف لاتينية وأرقام وشرطات. إن تركته فارغًا يُملأ عند الحفظ.'
-            )}
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className={fieldLabelCls}>{tr('Author', 'المؤلف')}</label>
-              <input value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} dir="auto" />
-            </div>
-            <div>
-              <label className={fieldLabelCls}>{tr('Category', 'التصنيف')}</label>
-              <select value={domain} onChange={(e) => setDomain(e.target.value as ModuleDomain)} className={inputCls}>
-                {MODULE_DOMAINS.map((d) => (
-                  <option key={d} value={d}>{tr(MODULE_DOMAIN_META[d].label.en, MODULE_DOMAIN_META[d].label.ar)}</option>
-                ))}
-              </select>
-              <p className="mt-1 text-[11px] text-[#8592ad]">
-                {tr("Offensive, Defensive, or General, shown as the module's tag.", 'هجومي أو دفاعي أو عام، ويظهر وسمًا على الوحدة.')}
-              </p>
-            </div>
-          </div>
-
-          <CoverImageUploader value={coverImage} onChange={setCoverImage} accent={iconColor} />
-
-          <TagInput value={tags} onChange={setTags} label={tr('Tags', 'الوسوم')} />
-
-          {isOS && (
-            <div className="flex items-center justify-between gap-4 py-1">
-              <div>
-                <p className="text-sm font-medium text-[#d2d7e3]">{tr('Also show on Modules page', 'أظهرها في صفحة الوحدات أيضًا')}</p>
-                <p className="text-xs text-[#8592ad]">{tr('Surface this OS module in the standalone Modules hub too', 'اعرض هذه الوحدة في مركز الوحدات كذلك')}</p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showInModules}
-                aria-label={tr('Also show on Modules page', 'أظهرها في صفحة الوحدات أيضًا')}
-                onClick={() => setShowInModules(!showInModules)}
-                dir="ltr"
-                className={`relative w-11 h-6 flex-shrink-0 rounded-full transition-colors ${showInModules ? 'bg-[#00a859]' : 'bg-[#263248]'}`}
-              >
-                <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${showInModules ? 'left-[22px]' : 'left-0.5'}`} />
-              </button>
-            </div>
+          <AuthorsField value={fields.coAuthorIds} onChange={(v) => set('coAuthorIds', v)} owner={owner} />
+          <ModuleLanguagesField value={languages} onChange={(v) => set('languages', v)} />
+          <FieldRow>
+            <DifficultyField value={fields.difficulty} onChange={(v) => set('difficulty', v)} />
+            <NumberField label={t('Hours', 'الساعات')} value={fields.estimatedHours} onChange={(v) => set('estimatedHours', v)} min={0.5} step={0.5} />
+            <SelectField
+              label={t('Category', 'التصنيف')}
+              value={fields.domain}
+              onChange={(v) => set('domain', v as ModuleDomain)}
+              options={MODULE_DOMAINS.map((d) => ({ value: d, label: MODULE_DOMAIN_META[d].label[ui] }))}
+            />
+            <ColorField label={t('Accent colour', 'اللون')} value={fields.color} onChange={(v) => set('color', v)} />
+          </FieldRow>
+          <LinkField
+            value={fields.slug}
+            onChange={(v) => set('slug', v)}
+            prefix={kind === 'standalone' ? '/modules/' : '/fundamentals/module/'}
+            hint={
+              live
+                ? t('Changing it breaks links that learners have saved.', 'تغييره يعطّل الروابط التي حفظها المتعلمون.')
+                : t('Latin letters, numbers and hyphens. Leave it empty and it is filled in for you.', 'أحرف لاتينية وأرقام وشرطات. إن تركته فارغًا يُملأ عنك.')
+            }
+          />
+          {kind === 'os' && (
+            <SwitchRow
+              label={t('Show it in the Modules hub too', 'أظهرها في مركز الوحدات أيضًا')}
+              hint={t('It is always in Operating Systems.', 'تظهر دائمًا في أنظمة التشغيل.')}
+              on={fields.showInModules}
+              onChange={(v) => set('showInModules', v)}
+            />
           )}
-        </div>
-      </EnhancedCard>
+          <TagInput value={fields.tags} onChange={(v) => set('tags', v)} label={t('Tags', 'الوسوم')} />
+          <CoverImageUploader value={fields.cover} onChange={(v) => set('cover', v)} accent={fields.color} shownOn={t('the module card', 'بطاقة الوحدة')} />
+        </Section>
       )}
 
-      {/* ── Chapters and lessons ── */}
       {tab === 'content' && (
         <LessonsTab
           chapters={chapters}
-          setChapters={setChapters}
+          setChapters={(change) => setFields((f) => ({ ...f, chapters: change(f.chapters) }))}
           selected={selected}
           onSelect={setSelected}
           editing={editing}
         />
       )}
 
-      {/* ── Lab ── */}
       {tab === 'lab' && (
-        <LabEditor
-          labs={labs}
-          onChange={setLabs}
-          sections={sectionOptions}
-          editing={editing}
-          openLabId={openLabId}
-        />
+        <LabEditor labs={labs} onChange={(v) => set('labs', v)} sections={lessonOptions} editing={editing} openLabId={openLabId} />
       )}
-    </CreatorLayout>
+    </EditorFrame>
+  );
+};
+
+/** The editor of both kinds of module. */
+const ModuleEditor: React.FC<{ kind: ModuleKind }> = ({ kind }) => {
+  const { user } = useAuth();
+  const { lang } = useLang();
+  if (!hasPerm(user, MODULE_STUDIOS[kind].permission)) {
+    return (
+      <p className={`${cardCls} px-6 py-14 text-center text-sm text-[#9aa5bf]`}>
+        {lang === 'ar' ? 'لا تشمل صلاحياتك تعديل هذا المحتوى.' : "Your permissions don't cover editing this content."}
+      </p>
+    );
+  }
+  return (
+    <EditorSession>
+      <Editor kind={kind} />
+    </EditorSession>
   );
 };
 

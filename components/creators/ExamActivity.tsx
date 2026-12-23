@@ -41,14 +41,14 @@ interface ExamActivityProps {
 const inputCls =
   'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-1.5 text-xs text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 placeholder:text-[#7c8aa6]';
 const smallBtn =
-  'inline-flex items-center gap-1 rounded-md border border-[#263248] px-2 py-1 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#354562] hover:text-[#f3f6ff] disabled:opacity-40';
+  'inline-flex items-center gap-1 rounded-md border border-[#263248] px-2 py-1 text-[12px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#354562] hover:text-[#f3f6ff] disabled:opacity-40';
 
 const Tile: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
   <div className="rounded-lg border border-[#263248] bg-[#0a0f18] px-3 py-2.5">
     <p className="text-lg font-black leading-none text-[#f3f6ff]" dir="ltr">
       {value}
     </p>
-    <p className="mt-1 text-[11px] text-[#8592ad]">{label}</p>
+    <p className="mt-1 text-[12px] text-[#8592ad]">{label}</p>
   </div>
 );
 
@@ -88,7 +88,7 @@ const ReasonForm: React.FC<{
       <button type="button" onClick={onCancel} className={smallBtn}>
         {isArabic ? 'إلغاء' : 'Cancel'}
       </button>
-      {error && <p className="w-full text-[11px] text-red-400">{error}</p>}
+      {error && <p className="w-full text-[12px] text-red-400">{error}</p>}
     </div>
   );
 };
@@ -249,12 +249,12 @@ const ExamActivity: React.FC<ExamActivityProps> = ({ pathId, ownerId, isAdmin, p
                           )}
                         </div>
                         {row.report && (
-                          <p className="mt-1.5 text-[11px] text-[#f3a43a]" dir="auto">
+                          <p className="mt-1.5 text-[12px] text-[#f3a43a]" dir="auto">
                             {say('Reported:', 'بلاغ:')} {row.report.note}
                           </p>
                         )}
                         {row.voidReason && (
-                          <p className="mt-1.5 text-[11px] text-[#8592ad]" dir="auto">
+                          <p className="mt-1.5 text-[12px] text-[#8592ad]" dir="auto">
                             {say('Cancelled:', 'سبب الإلغاء:')} {row.voidReason}
                           </p>
                         )}
@@ -313,7 +313,7 @@ const ExamActivity: React.FC<ExamActivityProps> = ({ pathId, ownerId, isAdmin, p
                           </span>
                         </div>
                         {c.revoked && c.revokedReason && (
-                          <p className="mt-1.5 text-[11px] text-red-400" dir="auto">
+                          <p className="mt-1.5 text-[12px] text-red-400" dir="auto">
                             {say('Revoked:', 'سبب السحب:')} {c.revokedReason}
                           </p>
                         )}

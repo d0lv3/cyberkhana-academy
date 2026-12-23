@@ -49,7 +49,7 @@ const VideoFields: React.FC<{
             dir="ltr"
           />
           {deadLink && (
-            <p id={`${id}-dead`} className="mt-1 text-[11px] text-[#f3a43a]">
+            <p id={`${id}-dead`} className="mt-1 text-[12px] text-[#f3a43a]">
               {tr(
                 'No video found in this link. Paste the link to one YouTube video, or its ID.',
                 'لم نجد فيديو في هذا الرابط. الصق رابط فيديو واحد من يوتيوب أو معرّفه.'
@@ -82,7 +82,7 @@ const VideoFields: React.FC<{
         )}
       </div>
       {value.videoId && (
-        <p className="-mt-2 text-[11px] text-[#8592ad]">
+        <p className="-mt-2 text-[12px] text-[#8592ad]">
           {tr(
             'Students earn XP for the time they spend watching. Without a length, the video counts as 4 minutes.',
             'يكسب الطلاب نقاط الخبرة عن وقت المشاهدة. إن لم تُحدَّد المدة يُحتسب الفيديو 4 دقائق.'

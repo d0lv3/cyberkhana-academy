@@ -23,9 +23,9 @@ export interface EditingLanguage {
 }
 
 export const fieldCls =
-  'w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
+  'w-full min-h-[44px] bg-[#0a0f18] border border-[#263248] rounded-[10px] px-3.5 py-2.5 text-sm text-[#f3f6ff] focus:outline-none focus:border-[#00a859]/60 transition-colors placeholder:text-[#7c8aa6]';
 
-export const labelCls = 'block text-xs font-semibold text-[#9aa5bf]';
+export const labelCls = 'block text-[13px] font-semibold text-[#b4bcd0]';
 
 /** The Studio's own wording follows the interface language, whatever language
  *  the module is being written in. */
@@ -45,7 +45,7 @@ export const isBilingual = (editing: EditingLanguage): boolean => editing.langua
 /** A two-letter mark for a language, for the tight spots a name will not fit. */
 export const LangTag: React.FC<{ lang: Lang; className?: string }> = ({ lang, className = '' }) => (
   <span
-    className={`inline-flex h-[18px] min-w-[22px] flex-shrink-0 items-center justify-center rounded border border-[#263248] bg-[#121a2a] px-1 text-[10px] font-bold leading-none text-[#8592ad] ${className}`}
+    className={`inline-flex h-[18px] min-w-[22px] flex-shrink-0 items-center justify-center rounded border border-[#263248] bg-[#121a2a] px-1 text-[12px] font-bold leading-none text-[#8592ad] ${className}`}
     aria-hidden="true"
   >
     {lang === 'en' ? 'EN' : 'ع'}
@@ -56,7 +56,7 @@ export const LangTag: React.FC<{ lang: Lang; className?: string }> = ({ lang, cl
 export const MissingMark: React.FC<{ lang: Lang }> = ({ lang }) => {
   const tr = useTr();
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#f3a43a]/30 bg-[#f3a43a]/10 px-2 py-0.5 text-[10px] font-semibold text-[#f3a43a]">
+    <span className="inline-flex items-center gap-1 rounded-full border border-[#f3a43a]/30 bg-[#f3a43a]/10 px-2 py-0.5 text-[12px] font-semibold text-[#f3a43a]">
       <span className="h-1.5 w-1.5 rounded-full bg-[#f3a43a]" aria-hidden="true" />
       {lang === 'ar' ? tr('No Arabic yet', 'بلا عربية بعد') : tr('No English yet', 'بلا إنجليزية بعد')}
     </span>
@@ -169,9 +169,9 @@ export const LocalizedInput: React.FC<LocalizedInputProps> = ({
           {untranslated && <MissingMark lang={lang} />}
         </div>
       )}
-      {multiline ? <textarea {...shared} rows={rows} className={`${shared.className} resize-none`} /> : <input type="text" {...shared} />}
+      {multiline ? <textarea {...shared} rows={rows} className={`${shared.className} resize-y leading-relaxed`} /> : <input type="text" {...shared} />}
       {showReference && <Reference text={reference} lang={other} onCopy={hasText(text) ? undefined : () => set(reference)} />}
-      {hint && <p className="mt-1 text-[11px] leading-relaxed text-[#8592ad]">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[13px] leading-relaxed text-[#8592ad]">{hint}</p>}
     </div>
   );
 };

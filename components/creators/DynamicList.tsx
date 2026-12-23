@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+import { useTr } from './module-editor/fields';
 
 interface DynamicListProps<T> {
   items: T[];
@@ -20,6 +21,7 @@ function DynamicList<T>({
   addLabel = 'Add Item',
   maxItems = 20,
 }: DynamicListProps<T>) {
+  const tr = useTr();
   const addItem = () => {
     if (items.length < maxItems) {
       onChange([...items, createItem()]);
@@ -68,17 +70,19 @@ function DynamicList<T>({
                 type="button"
                 onClick={() => moveUp(index)}
                 disabled={index === 0}
-                className="text-[#7c8aa6] hover:text-[#d2d7e3] disabled:opacity-20 transition-colors"
+                aria-label={tr('Move up', 'نقل للأعلى')}
+                className="flex h-6 w-6 items-center justify-center rounded text-[#9aa5bf] transition-colors hover:text-[#f3f6ff] disabled:opacity-20 touch:h-9 touch:w-9"
               >
-                <ChevronUp size={12} />
+                <ChevronUp size={15} />
               </button>
               <button
                 type="button"
                 onClick={() => moveDown(index)}
                 disabled={index === items.length - 1}
-                className="text-[#7c8aa6] hover:text-[#d2d7e3] disabled:opacity-20 transition-colors"
+                aria-label={tr('Move down', 'نقل للأسفل')}
+                className="flex h-6 w-6 items-center justify-center rounded text-[#9aa5bf] transition-colors hover:text-[#f3f6ff] disabled:opacity-20 touch:h-9 touch:w-9"
               >
-                <ChevronDown size={12} />
+                <ChevronDown size={15} />
               </button>
             </div>
 
@@ -91,9 +95,10 @@ function DynamicList<T>({
             <button
               type="button"
               onClick={() => removeItem(index)}
-              className="flex-shrink-0 w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#7c8aa6] hover:text-red-400 hover:bg-red-500/10 transition-all opacity-0 group-hover:opacity-100"
+              aria-label={tr('Delete', 'حذف')}
+              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-[#9aa5bf] transition-colors hover:bg-red-500/10 hover:text-[#ff9a9a] touch:h-11 touch:w-11"
             >
-              <Trash2 size={13} />
+              <Trash2 size={16} />
             </button>
           </div>
         ))}
@@ -103,7 +108,7 @@ function DynamicList<T>({
         <button
           type="button"
           onClick={addItem}
-          className="mt-2 flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#8592ad] bg-[#0d1420] border border-dashed border-[#263248] hover:border-[#00a859]/40 hover:text-[#00a859] transition-all w-full justify-center"
+          className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#3a475f] text-[13px] font-semibold text-[#b4bcd0] transition-colors hover:border-[#5a6b8c] hover:text-[#f3f6ff]"
         >
           <Plus size={13} /> {addLabel}
         </button>

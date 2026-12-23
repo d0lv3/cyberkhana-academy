@@ -1,320 +1,289 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, ShieldCheck } from 'lucide-react';
-import CreatorLayout from '../../components/creators/CreatorLayout';
-import BilingualInput from '../../components/creators/BilingualInput';
-import EnhancedCard from '../../components/ui/EnhancedCard';
-import { useToast } from '../../hooks/useToast';
+import React, { useEffect, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { BookOpen, Folder, Trophy } from 'lucide-react';
+import AuthorsField from '../../components/creators/AuthorsField';
+import EditorFrame from '../../components/creators/studio/EditorFrame';
+import { EditorSession, MissingItem } from '../../components/creators/studio/EditorSession';
+import OwnerNote from '../../components/creators/studio/OwnerNote';
+import { checksOfProgrammingModule } from '../../components/creators/studio/checks';
+import { FieldRow, LinkField, NumberField, Section, TextField } from '../../components/creators/studio/form';
+import { slugFrom } from '../../components/creators/studio/format';
+import { studioType } from '../../components/creators/studio/studioTypes';
+import { useStudioEditor } from '../../components/creators/studio/useStudioEditor';
+import { useWritingLanguage } from '../../components/creators/studio/useWritingLanguage';
+import { LocalizedInput } from '../../components/creators/module-editor/fields';
+import LessonVideo from '../../components/ui/LessonVideo';
 import { useAuth } from '../../contexts/AuthContext';
-import {
-  saveProgrammingModule,
-  getCreatorProgrammingPatches,
-  saveProgrammingAsAdmin,
-} from '../../services/creatorDataService';
-import { makeCreatorMeta, statusOf, type ContentStatus, type CreatorMeta } from '../../services/creatorTypes';
-import { parseYouTubeId, youtubeEmbedUrl } from '../../services/youtube';
-import { programmingLanguages } from '../../data/programming';
+import { useLang } from '../../contexts/LangContext';
 import { builtinToEditableProgrammingModule } from '../../data/builtinCourse';
-import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
+import { getAllProgrammingLanguagesForAdmin, programmingLanguages } from '../../data/programming';
 import type { ProgrammingModule } from '../../data/programming/types';
+import { getCreatorProgrammingPatches, saveProgrammingAsAdmin, saveProgrammingModule } from '../../services/creatorDataService';
+import { hasText, otherLang, pairOf, pickText, type Pair } from '../../services/contentLang';
+import { makeCreatorMeta, statusOf, type ContentStatus, type CreatorMeta } from '../../services/creatorTypes';
 import { stashGet, stashSet } from '../../services/studioStash';
+import { parseYouTubeId } from '../../services/youtube';
+import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
 
-function generateSlug(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .slice(0, 60);
+const type = studioType('programming');
+const newId = () => `mod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const EMPTY: Pair = { en: '', ar: '' };
+
+type StudioModule = ProgrammingModule & Partial<CreatorMeta>;
+
+interface Fields {
+  title: Pair;
+  description: Pair;
+  coAuthorIds: string[];
+  slug: string;
+  /** As typed: a link or an id. */
+  video: string;
+  order: number;
 }
 
-function generateId(): string {
-  return `mod-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
+const patchOf = (languageSlug: string) => getCreatorProgrammingPatches().find((p) => p.languageSlug === languageSlug);
 
-type CreatorModule = ProgrammingModule & Partial<CreatorMeta>;
-
-const ProgrammingModuleEditor: React.FC = () => {
-  const { langSlug, moduleId } = useParams<{ langSlug: string; moduleId: string }>();
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { toast, ToastContainer } = useToast();
+const Editor: React.FC = () => {
+  const { langSlug = '', moduleId: id } = useParams<{ langSlug: string; moduleId: string }>();
+  const [params] = useSearchParams();
   const { user } = useAuth();
-  const isEditing = !!moduleId;
-  /* Editing someone else's module in place, ownership kept. Two ways here:
-   * platform moderation (?admin=1) or a share the owner gave you (?shared=1).
-   * The client only checks the stash; the server authorises the write itself,
-   * by role or by grant. */
-  const isAdminEdit =
-    searchParams.get('admin') === '1' || searchParams.get('shared') === '1';
-  const viaShare = searchParams.get('shared') === '1';
-  // Admin editing a built-in module: the first save writes an override.
-  const isBuiltinEdit = searchParams.get('builtin') === '1' && user?.role === 'admin';
+  const { lang: ui } = useLang();
+  const t = (en: string, ar: string) => (ui === 'ar' ? ar : en);
+  /* Someone else's module, edited in place with its author kept. The server
+     allows each write or refuses it. */
+  const foreign = params.get('admin') === '1' || params.get('shared') === '1';
+  // An admin opening a module that ships with the Academy.
+  const builtin = params.get('builtin') === '1' && user?.role === 'admin';
 
-  const [titleEn, setTitleEn] = useState('');
-  const [titleAr, setTitleAr] = useState('');
-  const [descEn, setDescEn] = useState('');
-  const [descAr, setDescAr] = useState('');
-  const [slug, setSlug] = useState('');
-  const [videoInput, setVideoInput] = useState('');
-  const [order, setOrder] = useState(100);
-  const [status, setStatus] = useState<ContentStatus>('draft');
-  const [isSaving, setIsSaving] = useState(false);
-  const [existing, setExisting] = useState<CreatorModule | null>(null);
-  const [adminCtx, setAdminCtx] = useState<{ ownerId: string; ownerName: string } | null>(null);
+  const [fields, setFields] = useState<Fields>({ title: EMPTY, description: EMPTY, coAuthorIds: [], slug: '', video: '', order: 100 });
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((f) => ({ ...f, [key]: value }));
 
-  // Load existing module for editing
-  useEffect(() => {
-    if (!langSlug || !moduleId) return;
+  const [missing, setMissing] = useState(false);
+  const [owner, setOwner] = useState<{ ownerId: string; ownerName: string } | null>(null);
+  const saved = useRef<StudioModule | null>(null);
+  const [ownId] = useState(() => id ?? newId());
+  const { editing, language } = useWritingLanguage();
 
-    let mod: CreatorModule | undefined;
+  const course = getAllProgrammingLanguagesForAdmin().find((l) => l.slug === langSlug);
+  const learnersHave = course?.modules.find((m) => m.id === ownId);
 
-    if (isBuiltinEdit) {
-      const patch = getCreatorProgrammingPatches().find((p) => p.languageSlug === langSlug);
-      mod = patch?.newModules.find((m) => m.id === moduleId);
-      const builtin = programmingLanguages
-        .find((l) => l.slug === langSlug)
-        ?.modules.find((m) => m.id === moduleId);
-      if (!mod && builtin) mod = builtinToEditableProgrammingModule(builtin);
-    } else if (isAdminEdit) {
-      try {
-        const raw = stashGet(ADMIN_PROGRAMMING_STASH);
-        const stash: AdminProgrammingStash | null = raw ? JSON.parse(raw) : null;
-        if (stash && stash.kind === 'module' && stash.item.id === moduleId) {
-          mod = stash.item;
-          setAdminCtx({ ownerId: stash.ownerId, ownerName: stash.ownerName });
-        }
-      } catch {
-        /* fall through to the error below */
-      }
-    } else {
-      const patch = getCreatorProgrammingPatches().find((p) => p.languageSlug === langSlug);
-      mod = patch?.newModules.find((m) => m.id === moduleId);
-    }
-
-    if (!mod) {
-      if (isBuiltinEdit || isAdminEdit) {
-        toast('error', 'Could not open this module for editing. Open it again from the list.');
-        navigate('/creators/programming');
-      }
-      return;
-    }
-
-    setExisting(mod);
-    setTitleEn(mod.title.en);
-    setTitleAr(mod.title.ar);
-    setDescEn(mod.description.en);
-    setDescAr(mod.description.ar);
-    setSlug(mod.slug);
-    setVideoInput(mod.videoId || '');
-    setOrder(mod.order);
-    setStatus(statusOf(mod));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [langSlug, moduleId, isBuiltinEdit, isAdminEdit]);
-
-  // Auto-generate slug (new modules only — concepts are keyed by module slug)
-  useEffect(() => {
-    if (!isEditing) setSlug(generateSlug(titleEn));
-  }, [titleEn, isEditing]);
-
-  const handleSave = async (silent = false) => {
-    if (isSaving) return;
-    if (!titleEn.trim()) {
-      if (!silent) toast('error', 'An English title is required.');
-      return;
-    }
-    if (!langSlug) {
-      if (!silent) toast('error', 'Missing language context.');
-      return;
-    }
-
-    setIsSaving(true);
-    const author = existing?.authorName || user?.displayName || 'CyberKhana';
-    const now = new Date().toISOString();
-
-    const mod: CreatorModule = {
-      id: existing?.id || generateId(),
-      slug: slug || generateSlug(titleEn),
-      title: { en: titleEn, ar: titleAr },
-      description: { en: descEn, ar: descAr },
-      order,
-      videoId: parseYouTubeId(videoInput) || undefined,
-      concepts: existing?.concepts ?? [],
-      ...(existing
-        ? {
-            isCreatorContent: true as const,
-            isPublished: status === 'published',
-            status,
-            authorName: author,
-            createdAt: existing.createdAt || now,
-            updatedAt: now,
-          }
-        : makeCreatorMeta(status, author)),
-    };
-
-    // Admin edit: write back into the original author's patch via the server.
-    if (adminCtx) {
-      try {
-        await saveProgrammingAsAdmin({
-          ownerId: adminCtx.ownerId,
-          languageSlug: langSlug,
-          kind: 'module',
-          item: mod,
-        });
-        stashSet(ADMIN_PROGRAMMING_STASH, JSON.stringify({ kind: 'module', ownerId: adminCtx.ownerId, ownerName: adminCtx.ownerName, languageSlug: langSlug, item: mod }));
-      } catch (err) {
-        setIsSaving(false);
-        toast('error', err instanceof Error ? err.message : 'Could not save this module.');
-        return;
-      }
-    } else {
-      // Normal own-patch save. Copy-on-write of a built-in module lands here
-      // too: it writes a module under the built-in's id, which overrides it.
-      saveProgrammingModule(langSlug, mod);
-    }
-
-    setExisting(mod);
-    setIsSaving(false);
-    if (!silent) toast('success', status === 'published' ? 'Module published.' : isEditing ? 'Module updated.' : 'Module created.');
-    if (!moduleId) navigate(`/creators/programming/edit-module/${langSlug}/${mod.id}`, { replace: true });
+  /* Its concepts are filed under its address, so the address is settled once
+     there are any, and two modules can never have the same one. */
+  const mine = patchOf(langSlug);
+  const drafts = saved.current ? mine?.newConcepts[saved.current.slug] ?? [] : [];
+  const settled =
+    !!owner || builtin || (saved.current !== null && (statusOf(saved.current) === 'published' || drafts.length > 0 || !!learnersHave?.concepts.length));
+  const slugsInUse = new Set([...(course?.modules ?? []), ...(mine?.newModules ?? [])].filter((m) => m.id !== ownId).map((m) => m.slug));
+  const freeSlug = (wanted: string): string => {
+    let slug = wanted;
+    for (let n = 2; slugsInUse.has(slug); n++) slug = `${wanted}-${n}`;
+    return slug;
   };
 
-  const langName = `${langSlug?.charAt(0).toUpperCase()}${langSlug?.slice(1) || ''}`;
+  const persist = async (status: ContentStatus) => {
+    const before = saved.current;
+    const author = user?.displayName || 'CyberKhana';
+    const now = new Date().toISOString();
+    const mod: StudioModule = {
+      ...(before ?? {}),
+      ...(before
+        ? { isCreatorContent: true as const, authorName: before.authorName || author, createdAt: before.createdAt || now }
+        : makeCreatorMeta(status, author)),
+      id: ownId,
+      slug: settled && before ? before.slug : freeSlug(slugFrom(fields.slug) || slugFrom(fields.title.en) || ownId),
+      title: fields.title,
+      description: fields.description,
+      coAuthorIds: fields.coAuthorIds,
+      order: fields.order,
+      videoId: parseYouTubeId(fields.video) || undefined,
+      concepts: before?.concepts ?? [],
+      status,
+      isPublished: status === 'published',
+      updatedAt: now,
+    };
+    if (owner) {
+      await saveProgrammingAsAdmin({ ownerId: owner.ownerId, languageSlug: langSlug, kind: 'module', item: mod });
+      const stash: AdminProgrammingStash = { kind: 'module', ...owner, languageSlug: langSlug, item: mod };
+      stashSet(ADMIN_PROGRAMMING_STASH, JSON.stringify(stash));
+      saved.current = mod;
+      return { updatedAt: now };
+    }
+    saveProgrammingModule(langSlug, mod);
+    saved.current = patchOf(langSlug)?.newModules.find((m) => m.id === ownId) ?? mod;
+    return {
+      updatedAt: saved.current.updatedAt ?? now,
+      path: id ? undefined : `/creators/programming/edit-module/${langSlug}/${ownId}`,
+    };
+  };
+
+  const editor = useStudioEditor({
+    snapshot: JSON.stringify(fields),
+    restore: (text) => setFields((f) => ({ ...f, ...(JSON.parse(text) as Partial<Fields>) })),
+    persist,
+    existing: !!id,
+    worthKeeping: hasText(fields.title.en) || hasText(fields.title.ar),
+    remote: !!owner,
+    stored: owner ? null : { bucket: 'programming-patches', key: langSlug },
+    heldKey: `${owner ? `${owner.ownerId}:` : ''}programming-module:${ownId}`,
+  });
+
+  useEffect(() => {
+    if (!id || saved.current) return;
+    let mod: StudioModule | undefined = foreign ? undefined : patchOf(langSlug)?.newModules.find((m) => m.id === id);
+    let base = mod?.updatedAt ?? '';
+    if (!mod && builtin) {
+      const original = programmingLanguages.find((l) => l.slug === langSlug)?.modules.find((m) => m.id === id);
+      if (original) mod = builtinToEditableProgrammingModule(original);
+      base = 'builtin';
+    }
+    if (foreign) {
+      try {
+        const stash = JSON.parse(stashGet(ADMIN_PROGRAMMING_STASH) ?? 'null') as AdminProgrammingStash | null;
+        if (stash?.kind === 'module' && stash.item.id === id) {
+          mod = stash.item;
+          base = mod.updatedAt ?? '';
+          setOwner({ ownerId: stash.ownerId, ownerName: stash.ownerName });
+        }
+      } catch {
+        /* nothing usable was handed over: said below */
+      }
+    }
+    if (!mod) {
+      setMissing(true);
+      return;
+    }
+    saved.current = mod;
+    setFields({
+      title: pairOf(mod.title.en, mod.title.ar),
+      description: pairOf(mod.description?.en, mod.description?.ar),
+      coAuthorIds: mod.coAuthorIds ?? [],
+      slug: mod.slug,
+      video: mod.videoId ?? '',
+      order: mod.order,
+    });
+    editor.loaded({ status: statusOf(mod), updatedAt: base });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (missing || !langSlug) return <MissingItem type={type} foreign={foreign} />;
+
+  const { title, description, slug } = fields;
+  const { lang } = editing;
+  const languageName = course?.name ?? langSlug;
+  const videoId = parseYouTubeId(fields.video);
+  /* What it holds, with what learners already have first in line. */
+  const concepts = [...(learnersHave?.concepts ?? []), ...drafts.filter((d) => !learnersHave?.concepts.some((c) => c.id === d.id))].sort(
+    (a, b) => a.order - b.order
+  );
 
   return (
-    <CreatorLayout
-      title={isEditing ? `Edit ${langName} Module` : `New ${langName} Module`}
-      subtitle={isEditing ? titleEn || undefined : undefined}
-      backTo="/creators/programming"
-      backLabel="Programming"
-      onSave={handleSave}
-      autoSaveSnapshot={JSON.stringify([titleEn, titleAr, descEn, descAr, slug, videoInput, order, status])}
-      isSaving={isSaving}
-      status={status}
-      onStatusChange={setStatus}
+    <EditorFrame
+      editor={editor}
+      type={type}
+      icon={Folder}
+      place={{ label: languageName }}
+      title={pickText(title, ui)}
+      untitled={t(`New ${languageName} module`, `وحدة ${languageName} جديدة`)}
+      checks={checksOfProgrammingModule({ title }, ui)}
+      language={language}
+      preview={{
+        lang,
+        borrowed: !hasText(title[lang]) && hasText(title[otherLang(lang)]),
+        title: pickText(title, lang) || t('Untitled module', 'وحدة بلا عنوان'),
+        body: (
+          <>
+            {pickText(description, lang) && <p className="text-sm leading-relaxed text-[#b4bcd0]">{pickText(description, lang)}</p>}
+            {videoId && <LessonVideo videoId={videoId} title={t('Module video', 'فيديو الوحدة')} className="mt-5" />}
+            {concepts.length === 0 ? (
+              <p className="mt-5 text-sm text-[#9aa5bf]">{t('Its lessons and challenges will show here.', 'ستظهر دروسها وتحدياتها هنا.')}</p>
+            ) : (
+              <ol className="mt-5 space-y-1">
+                {concepts.map((concept) => {
+                  const Icon = concept.type === 'challenge' ? Trophy : BookOpen;
+                  const waiting = drafts.some((d) => d.id === concept.id && statusOf(d) !== 'published');
+                  return (
+                    <li key={concept.id} className="flex min-h-[40px] items-center gap-3 text-sm text-[#d2d7e3]">
+                      <Icon size={16} aria-hidden className={`flex-shrink-0 ${concept.type === 'challenge' ? 'text-[#f3a43a]' : 'text-[#9aa5bf]'}`} />
+                      <span className="min-w-0">
+                        <bdi>{pickText(concept.title, lang) || t('Untitled concept', 'مفهوم بلا عنوان')}</bdi>
+                        {waiting && <span className="block text-[13px] text-[#f3a43a]">{t('Hidden until it’s published', 'مخفي حتى يُنشر')}</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </>
+        ),
+      }}
+      learnerHref={`#/fundamentals/programming/${langSlug}`}
+      original={!!programmingLanguages.find((l) => l.slug === langSlug)?.modules.some((m) => m.id === id)}
+      notice={<OwnerNote owner={owner} builtin={builtin && !owner} what={{ en: 'module', ar: 'وحدة' }} />}
     >
-      <ToastContainer />
-
-      {/* ── Built-in copy-on-write banner ── */}
-      {isBuiltinEdit && !adminCtx && (
-        <div className="flex items-start gap-3 rounded-lg border border-[#9fef00]/30 bg-[#9fef00]/10 px-4 py-3 mb-4 max-w-2xl">
-          <BookOpen size={16} className="text-[#9fef00] mt-0.5 flex-shrink-0" />
-          <div className="text-xs text-[#d2d7e3]">
-            <span className="font-bold text-[#9fef00]">Editing a built-in module</span>, saving
-            creates an editable copy that replaces the original everywhere. Its lessons stay where
-            they are; edit those individually from the list.
-          </div>
-        </div>
-      )}
-
-      {/* ── Editing on someone else's behalf ── */}
-      {adminCtx && (
-        <div
-          className={`flex items-start gap-3 rounded-lg border px-4 py-3 mb-4 max-w-2xl ${
-            viaShare ? 'border-[#60a5fa]/30 bg-[#60a5fa]/10' : 'border-[#f3a43a]/30 bg-[#f3a43a]/10'
-          }`}
-        >
-          <ShieldCheck
-            size={16}
-            className={`mt-0.5 flex-shrink-0 ${viaShare ? 'text-[#60a5fa]' : 'text-[#f3a43a]'}`}
+      <Section>
+        <LocalizedInput
+          label={t('Title', 'العنوان')}
+          value={title}
+          onChange={(next) =>
+            setFields((f) => ({ ...f, title: next, slug: !settled && f.slug === slugFrom(f.title.en) ? slugFrom(next.en) : f.slug }))
+          }
+          editing={editing}
+          required
+          placeholder={{ en: 'Control flow', ar: 'التحكم في مسار التنفيذ' }}
+        />
+        <LocalizedInput
+          label={t('Description', 'الوصف')}
+          value={description}
+          onChange={(v) => set('description', v)}
+          editing={editing}
+          multiline
+          placeholder={{ en: 'One line on what it covers', ar: 'سطر واحد عمّا تغطيه الوحدة' }}
+        />
+        <AuthorsField value={fields.coAuthorIds} onChange={(v) => set('coAuthorIds', v)} owner={owner} />
+        <TextField
+          label={t('YouTube video (optional)', 'فيديو يوتيوب (اختياري)')}
+          value={fields.video}
+          onChange={(v) => set('video', v)}
+          placeholder="https://youtu.be/dQw4w9WgXcQ"
+          mono
+          hint={t('Shown at the top of each of its lessons.', 'يظهر أعلى كل درس من دروسها.')}
+          problem={
+            hasText(fields.video) && !videoId
+              ? t('No video found in this. Paste the link to one YouTube video, or its ID.', 'لم نجد فيديو هنا. الصق رابط فيديو واحد من يوتيوب أو معرّفه.')
+              : undefined
+          }
+        />
+        <FieldRow min={260}>
+          <LinkField
+            value={slug}
+            onChange={(v) => set('slug', v)}
+            disabled={settled}
+            hint={
+              settled
+                ? t('It stays as it is, since the concepts inside are found through it.', 'يبقى كما هو، فالمفاهيم داخل الوحدة مرتبطة به.')
+                : t('It is settled once the module has a concept in it.', 'يثبت بعد إضافة أول مفهوم إلى الوحدة.')
+            }
+            problem={
+              !settled && slugsInUse.has(slugFrom(slug))
+                ? t(`Another module has this link, so this one gets ${freeSlug(slugFrom(slug))}.`, 'وحدة أخرى تستخدم هذا الرابط، لذا سيُضاف رقم في نهايته.')
+                : undefined
+            }
           />
-          <div className="text-xs text-[#d2d7e3]">
-            <span className={`font-bold ${viaShare ? 'text-[#60a5fa]' : 'text-[#f3a43a]'}`}>
-              {viaShare ? 'Shared with you' : 'Admin edit'}
-            </span>{' '}
-            you're editing{' '}
-            <span className="font-semibold text-[#f3f6ff]">{adminCtx.ownerName}</span>'s module.
-            Authorship is kept; saving updates it for everyone who can see it.
-          </div>
-        </div>
-      )}
-
-      <EnhancedCard padding="lg" className="max-w-2xl">
-        <h3 className="text-sm font-bold text-[#f3f6ff] mb-4">Module Details</h3>
-        <div className="space-y-4">
-          <BilingualInput
-            labelEn="Title (English)"
-            labelAr="العنوان (العربية)"
-            valueEn={titleEn}
-            valueAr={titleAr}
-            onChangeEn={setTitleEn}
-            onChangeAr={setTitleAr}
-            placeholder="e.g. Control Flow"
-            required
+          <NumberField
+            label={t('Order', 'الترتيب')}
+            value={fields.order}
+            onChange={(v) => set('order', v)}
+            hint={t('Lower numbers come first.', 'الأرقام الأصغر تظهر أولًا.')}
           />
-
-          <BilingualInput
-            labelEn="Description (English)"
-            labelAr="الوصف (العربية)"
-            valueEn={descEn}
-            valueAr={descAr}
-            onChangeEn={setDescEn}
-            onChangeAr={setDescAr}
-            placeholder="Module description..."
-            multiline
-          />
-
-          <div>
-            <label className="block text-xs font-semibold text-[#9aa5bf] mb-1.5">
-              YouTube video <span className="text-[#7c8aa6] font-normal">(optional, URL or ID, shown at the top of each lesson)</span>
-            </label>
-            <input
-              type="text"
-              value={videoInput}
-              onChange={(e) => setVideoInput(e.target.value)}
-              placeholder="https://youtu.be/dQw4w9WgXcQ  or  dQw4w9WgXcQ"
-              className="w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] font-mono focus:outline-none focus:border-[#00a859]/50"
-              dir="ltr"
-            />
-            {videoInput.trim() && !parseYouTubeId(videoInput) && (
-              <p className="text-[10px] text-[#f3a43a] mt-1">Couldn't find a YouTube video id in that, paste the video URL or its 11-character id.</p>
-            )}
-            {parseYouTubeId(videoInput) && (
-              <div className="mt-2 aspect-video overflow-hidden rounded-lg border border-[#263248]">
-                <iframe
-                  className="h-full w-full"
-                  src={youtubeEmbedUrl(parseYouTubeId(videoInput))}
-                  title="Module video preview"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#9aa5bf] mb-1.5">Slug</label>
-              <input
-                type="text"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                disabled={isEditing}
-                title={isEditing ? 'Slugs are locked after creation, concepts are linked to them.' : undefined}
-                className="w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] font-mono focus:outline-none focus:border-[#00a859]/50 disabled:opacity-50 disabled:cursor-not-allowed"
-                dir="ltr"
-              />
-              {isEditing && (
-                <p className="text-[10px] text-[#7c8aa6] mt-1">
-                  Locked, concepts in this module are linked to this slug.
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#9aa5bf] mb-1.5">Order</label>
-              <input
-                type="number"
-                value={order}
-                onChange={(e) => setOrder(Number(e.target.value))}
-                className="w-full bg-[#0a0f18] border border-[#263248] rounded-lg px-3 py-2 text-sm text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50"
-                dir="ltr"
-              />
-            </div>
-          </div>
-        </div>
-      </EnhancedCard>
-    </CreatorLayout>
+        </FieldRow>
+      </Section>
+    </EditorFrame>
   );
 };
+
+const ProgrammingModuleEditor: React.FC = () => (
+  <EditorSession>
+    <Editor />
+  </EditorSession>
+);
 
 export default ProgrammingModuleEditor;

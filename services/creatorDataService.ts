@@ -27,6 +27,7 @@ import {
 } from './creatorTypes';
 import { queueContentChanges } from './syncService';
 import { readContent, writeContent } from './contentStore';
+import { emitContentChange } from './contentEvents';
 import { delegatedBase, rememberRevisions, rememberSaved, type OwnedRevision } from './delegatedRevisions';
 import { api } from './api';
 import { authorsById } from './authors';
@@ -50,6 +51,7 @@ function writeStorage<T>(key: string, data: T[]): void {
   writeContent(key, JSON.stringify(clean));
   // Write-through to the server, item by item (debounced; no-op when signed out).
   queueContentChanges(key, before, clean as unknown[]);
+  emitContentChange();
 }
 
 /* ── Credit for my own items ──
@@ -841,7 +843,8 @@ export type AdminItemBucket =
   | 'os-modules'
   | 'standalone-modules'
   | 'networking-lessons'
-  | 'networking-units';
+  | 'networking-units'
+  | 'paths';
 
 /** The two module buckets — the subset the module studio pages care about. */
 export type AdminModuleBucket = Extract<AdminItemBucket, 'os-modules' | 'standalone-modules'>;
@@ -866,7 +869,11 @@ export interface AdminPublishedNetworkingUnit extends NetworkingUnit, AdminOwned
   _bucket: 'networking-units';
 }
 
-type AdminPublishedItem = (CreatorFundamentalModule | CreatorNetworkingLesson | NetworkingUnit) &
+export interface AdminPublishedPath extends CreatorPath, AdminOwned {
+  _bucket: 'paths';
+}
+
+type AdminPublishedItem = (CreatorFundamentalModule | CreatorNetworkingLesson | NetworkingUnit | CreatorPath) &
   AdminOwned & { _bucket: AdminItemBucket };
 
 /** Every published or in-review item across all authors, in every flat bucket.
@@ -889,23 +896,30 @@ export async function fetchAllModeratableModulesForAdmin(): Promise<AdminPublish
   );
 }
 
-/** Every published or in-review networking lesson across all authors (admin-only). */
-export async function fetchAllModeratableNetworkingForAdmin(): Promise<AdminPublishedNetworkingLesson[]> {
+/** Every published or in-review networking lesson, and the units that hold
+ *  them, across all authors (admin-only). */
+export async function fetchNetworkingForAdmin(): Promise<{
+  lessons: AdminPublishedNetworkingLesson[];
+  units: AdminPublishedNetworkingUnit[];
+}> {
   const items = await fetchAllPublishedItemsForAdmin();
-  return items.filter((i): i is AdminPublishedNetworkingLesson => i._bucket === 'networking-lessons');
+  return {
+    lessons: items.filter((i): i is AdminPublishedNetworkingLesson => i._bucket === 'networking-lessons'),
+    units: items.filter((i): i is AdminPublishedNetworkingUnit => i._bucket === 'networking-units'),
+  };
 }
 
-/** Every published or in-review unit across all authors (admin-only). */
-export async function fetchAllModeratableNetworkingUnitsForAdmin(): Promise<AdminPublishedNetworkingUnit[]> {
+/** Every published or in-review path across all authors (admin-only). */
+export async function fetchAllModeratablePathsForAdmin(): Promise<AdminPublishedPath[]> {
   const items = await fetchAllPublishedItemsForAdmin();
-  return items.filter((i): i is AdminPublishedNetworkingUnit => i._bucket === 'networking-units');
+  return items.filter((i): i is AdminPublishedPath => i._bucket === 'paths');
 }
 
 /** Save an admin edit back into the original author's bucket, in place. */
 export async function saveItemAsAdmin(
   ownerId: string,
   bucket: AdminItemBucket,
-  item: CreatorFundamentalModule | CreatorNetworkingLesson | NetworkingUnit
+  item: CreatorFundamentalModule | CreatorNetworkingLesson | NetworkingUnit | CreatorPath
 ): Promise<void> {
   const { revision } = await api.patch<{ revision?: number }>('/content/admin/item', {
     ownerId,
@@ -938,6 +952,45 @@ export async function fetchAllModeratableProgrammingForAdmin(): Promise<AdminPro
   );
   rememberRevisions(revisions);
   return items;
+}
+
+/** How many items other people have sent for review, by the list they are in. */
+export type ReviewQueue = Partial<
+  Record<'networking' | 'programming' | 'module' | 'os' | 'path', number>
+>;
+
+const QUEUE_OF: Record<AdminItemBucket, keyof ReviewQueue> = {
+  'networking-lessons': 'networking',
+  'networking-units': 'networking',
+  'standalone-modules': 'module',
+  'os-modules': 'os',
+  paths: 'path',
+};
+
+/** What is waiting for an admin's eye. Their own content is not: that is
+ *  already in front of them. */
+export async function fetchReviewQueue(meId: string): Promise<ReviewQueue> {
+  const [items, patches] = await Promise.all([
+    fetchAllPublishedItemsForAdmin(),
+    fetchAllModeratableProgrammingForAdmin(),
+  ]);
+  const queue: ReviewQueue = {};
+  const add = (id: keyof ReviewQueue, n: number) => {
+    if (n) queue[id] = (queue[id] ?? 0) + n;
+  };
+  for (const item of items) {
+    if (item._ownerId !== meId && statusOf(item) === 'in_review') add(QUEUE_OF[item._bucket], 1);
+  }
+  for (const patch of patches) {
+    if (patch._ownerId === meId) continue;
+    const waiting = [
+      ...(patch.newLanguage ? [patch.newLanguage] : []),
+      ...(patch.newModules ?? []),
+      ...Object.values(patch.newConcepts ?? {}).flat(),
+    ].filter((item) => statusOf(item) === 'in_review');
+    add('programming', waiting.length);
+  }
+  return queue;
 }
 
 /** Replace one module / concept / language inside its author's patch, in place. */

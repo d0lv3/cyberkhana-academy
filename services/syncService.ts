@@ -399,6 +399,7 @@ export function queueContentChanges(storageKey: string, before: unknown[], after
     if (!still.has(key)) queueItem(bucket, key, null, titleOf(JSON.parse(json), key));
   }
   publishProblems();
+  announceItemSaves();
   if (bucketTimer) clearTimeout(bucketTimer);
   bucketTimer = setTimeout(() => {
     bucketTimer = null;
@@ -407,6 +408,40 @@ export function queueContentChanges(storageKey: string, before: unknown[], after
     else pendingItems.clear();
   }, 800);
 }
+
+/* ── Where one item's save has got to ──
+ * An editor says "Saved" when the server has the item, not when this device
+ * does. It is told apart from SyncStatus because it changes with every save,
+ * and the whole app listens to that. */
+
+const ITEM_SAVES_EVENT = 'academy-item-saves';
+
+function announceItemSaves(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ITEM_SAVES_EVENT));
+}
+
+/** 'waiting' is on its way, 'retrying' has failed at least once and will be
+ *  tried again, 'problem' needs its author (components/creators/StudioSaveHost.tsx). */
+export type ItemSaveState = 'saved' | 'waiting' | 'retrying' | 'problem';
+
+export function itemSaveState(bucket: string, key: string): ItemSaveState {
+  const entry = pendingItems.get(itemIdOf(bucket, key));
+  if (!entry) return 'saved';
+  if (entry.problem) return 'problem';
+  return status.saveFailed ? 'retrying' : 'waiting';
+}
+
+export function subscribeItemSaves(listener: () => void): () => void {
+  window.addEventListener(ITEM_SAVES_EVENT, listener);
+  window.addEventListener(SYNC_STATUS_EVENT, listener);
+  return () => {
+    window.removeEventListener(ITEM_SAVES_EVENT, listener);
+    window.removeEventListener(SYNC_STATUS_EVENT, listener);
+  };
+}
+
+/** Whose Studio this is, or null once they have signed out. */
+export const signedInAccountId = (): string | null => (syncEnabled ? account?.id ?? null : null);
 
 const hasUnsentItems = () => [...pendingItems.values()].some((entry) => !entry.problem);
 
@@ -477,6 +512,7 @@ async function sendPendingItems(): Promise<void> {
         scheduleRetry();
       }
     }
+    announceItemSaves();
   }
 }
 

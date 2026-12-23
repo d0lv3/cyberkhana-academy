@@ -11,6 +11,7 @@ import {
   Wand2,
   ArrowUp,
   ArrowDown,
+  ArrowRight,
   Frame,
   Languages,
   SlidersHorizontal,
@@ -41,7 +42,8 @@ interface SimulationBuilderProps {
   /** Which language the text fields are editing (controlled, so the live
    *  preview beside the builder can show the copy being typed). */
   lang: 'en' | 'ar';
-  onLangChange: (lang: 'en' | 'ar') => void;
+  /** Left out where the page around it has the language switch. */
+  onLangChange?: (lang: 'en' | 'ar') => void;
 }
 
 const DEVICE_TYPES: DeviceType[] = [
@@ -126,7 +128,7 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> |
 /* ── Small field helpers ── */
 const inputCls =
   'w-full bg-[#0d1117] border border-[#1e2a3d] rounded px-2.5 py-1.5 text-xs text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
-const labelCls = 'block text-[10px] font-semibold text-[#8592ad] mb-1 uppercase tracking-wide';
+const labelCls = 'block text-[12px] font-semibold text-[#8592ad] mb-1 uppercase tracking-wide';
 
 const Section: React.FC<{
   icon: React.ElementType;
@@ -153,7 +155,7 @@ const Section: React.FC<{
         <span className="flex-1 text-left">
           <span className="block text-sm font-bold text-[#f3f6ff]">{title}</span>
         </span>
-        <span className="text-[11px] font-semibold text-[#8592ad]">{count}</span>
+        <span className="text-[12px] font-semibold text-[#8592ad]">{count}</span>
         {open ? (
           <ChevronDown size={15} className="text-[#8592ad]" />
         ) : (
@@ -368,11 +370,11 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
           type="button"
           onClick={() => setOpenPackets((o) => ({ ...o, [key]: !open }))}
           aria-expanded={open}
-          className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-semibold text-[#8592ad] hover:text-[#d2d7e3] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[12px] font-semibold text-[#8592ad] hover:text-[#d2d7e3] transition-colors"
         >
           <SlidersHorizontal size={11} /> Outcome, timing and contents
           {filled > 0 && (
-            <span className="rounded-full bg-[#00a859]/15 px-1.5 text-[10px] text-[#00a859]">{filled}</span>
+            <span className="rounded-full bg-[#00a859]/15 px-1.5 text-[12px] text-[#00a859]">{filled}</span>
           )}
           {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
@@ -462,7 +464,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                   onClick={() =>
                     setDetails(idx, pIdx, [...details, { name: { en: '', ar: '' }, value: { en: '', ar: '' } }])
                   }
-                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-medium text-[#8592ad] hover:text-[#00a859] transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[12px] font-medium text-[#8592ad] hover:text-[#00a859] transition-colors"
                 >
                   <Plus size={11} /> Add a field
                 </button>
@@ -477,31 +479,33 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
   return (
     <div className="space-y-4" dir="ltr">
       {/* -- Which language the text fields below are editing -- */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263248] bg-[#0b1019] px-3 py-2.5">
-        <Languages size={14} className="flex-shrink-0 text-[#60a5fa]" />
-        <span className="text-[11px] font-semibold text-[#9aa5bf]">Labels in</span>
-        <div className="flex items-center gap-1 rounded-lg bg-[#0d1117] p-1">
-          {(['en', 'ar'] as const).map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => onLangChange(l)}
-              className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
-                lang === l
-                  ? 'bg-[#1a2332] text-[#f3f6ff] border border-[#263248]'
-                  : 'text-[#8592ad] hover:text-[#d2d7e3]'
-              }`}
-            >
-              {l === 'en' ? 'English' : 'العربية'}
-            </button>
-          ))}
+      {onLangChange && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263248] bg-[#0b1019] px-3 py-2.5">
+          <Languages size={14} className="flex-shrink-0 text-[#60a5fa]" />
+          <span className="text-[12px] font-semibold text-[#9aa5bf]">Labels in</span>
+          <div className="flex items-center gap-1 rounded-lg bg-[#0d1117] p-1">
+            {(['en', 'ar'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => onLangChange(l)}
+                className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                  lang === l
+                    ? 'bg-[#1a2332] text-[#f3f6ff] border border-[#263248]'
+                    : 'text-[#8592ad] hover:text-[#d2d7e3]'
+                }`}
+              >
+                {l === 'en' ? 'English' : 'العربية'}
+              </button>
+            ))}
+          </div>
+          <span className="text-[12px] text-[#8592ad]">
+            {ar
+              ? 'Optional. An empty field falls back to English, shown greyed in the box.'
+              : 'Required. Switch to العربية to translate the same topology.'}
+          </span>
         </div>
-        <span className="text-[10px] text-[#8592ad]">
-          {ar
-            ? 'Optional. An empty field falls back to English, shown greyed in the box.'
-            : 'Required. Switch to العربية to translate the same topology.'}
-        </span>
-      </div>
+      )}
 
       {/* ── In and out as a file, mostly for working with an AI agent ── */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#263248] bg-[#0b1019] px-3 py-2.5">
@@ -520,7 +524,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
         >
           <FileDown size={13} aria-hidden /> Export
         </button>
-        <span className="min-w-0 flex-1 text-[11px] text-[#8592ad]">
+        <span className="min-w-0 flex-1 text-[12px] text-[#8592ad]">
           Have an AI agent write the simulation, then bring its file in here.
         </span>
       </div>
@@ -607,7 +611,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                 />
               </div>
               <div>
-                <label className={labelCls}>X (0–100)</label>
+                <label className={labelCls}>X (0 to 100)</label>
                 <input
                   type="number"
                   min={0}
@@ -618,7 +622,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                 />
               </div>
               <div>
-                <label className={labelCls}>Y (0–100)</label>
+                <label className={labelCls}>Y (0 to 100)</label>
                 <input
                   type="number"
                   min={0}
@@ -652,7 +656,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
 
       {/* ── Zones ── */}
       <Section icon={Frame} title="Network Zones" count={zones.length} color="#f3a43a" defaultOpen={zones.length > 0}>
-        <p className="text-[11px] text-[#8592ad] -mt-1">
+        <p className="text-[12px] text-[#8592ad] -mt-1">
           Labeled boundary regions (LAN, DMZ, Internet) drawn behind the devices, they make the topology
           read like a real network diagram.
         </p>
@@ -716,7 +720,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                 ] as const
               ).map(([label, key]) => (
                 <div key={key}>
-                  <label className={labelCls}>{label} (0–100)</label>
+                  <label className={labelCls}>{label} (0 to 100)</label>
                   <input
                     type="number"
                     min={0}
@@ -763,7 +767,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                     </select>
                   </div>
 
-                  <span className="flex-shrink-0 pb-2 text-sm text-[#7c8aa6]">→</span>
+                  <ArrowRight size={16} aria-hidden className="rtl-flip mb-3 flex-shrink-0 text-[#8592ad]" />
 
                   <div className="flex-1 min-w-0">
                     <label className={labelCls}>To</label>
@@ -829,7 +833,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
         {steps.map((step, idx) => (
           <div key={idx} className="rounded-lg border border-[#263248] bg-[#0a0f18] p-3">
             <div className="flex items-center gap-2 mb-2.5">
-              <span className="w-6 h-6 rounded-md bg-[#00a859]/10 border border-[#00a859]/20 text-[#00a859] text-[11px] font-bold flex items-center justify-center flex-shrink-0">
+              <span className="w-6 h-6 rounded-md bg-[#00a859]/10 border border-[#00a859]/20 text-[#00a859] text-[12px] font-bold flex items-center justify-center flex-shrink-0">
                 {idx + 1}
               </span>
               <input
@@ -888,7 +892,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                         key={n.id}
                         type="button"
                         onClick={() => toggleHighlight(idx, n.id)}
-                        className={`px-2 py-1 rounded text-[10px] font-semibold transition-all ${
+                        className={`px-2 py-1 rounded text-[12px] font-semibold transition-all ${
                           on
                             ? 'bg-[#00a859]/15 border border-[#00a859]/40 text-[#00a859]'
                             : 'bg-[#0d1117] border border-[#263248] text-[#8592ad] hover:text-[#d2d7e3]'
@@ -911,7 +915,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                     .filter((n) => step.annotations && n.id in step.annotations)
                     .map((n) => (
                       <div key={n.id} className="flex items-center gap-2">
-                        <span className="w-28 flex-shrink-0 truncate text-[11px] font-semibold text-[#9aa5bf]">
+                        <span className="w-28 flex-shrink-0 truncate text-[12px] font-semibold text-[#9aa5bf]">
                           {nodeName(n.label)}
                         </span>
                         <input
@@ -978,7 +982,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                           ))}
                         </select>
                       </div>
-                      <span className="text-[#7c8aa6] flex-shrink-0 text-xs">→</span>
+                      <ArrowRight size={15} aria-hidden className="rtl-flip flex-shrink-0 text-[#8592ad]" />
                       <div className="flex-1 min-w-0">
                         <select
                           value={pkt.to}
@@ -1041,7 +1045,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                   <button
                     type="button"
                     onClick={() => addPacket(idx)}
-                    className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded text-[11px] font-medium text-[#8592ad] bg-[#0d1420] border border-dashed border-[#263248] hover:border-[#00a859]/40 hover:text-[#00a859] transition-all"
+                    className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded text-[12px] font-medium text-[#8592ad] bg-[#0d1420] border border-dashed border-[#263248] hover:border-[#00a859]/40 hover:text-[#00a859] transition-all"
                   >
                     <Plus size={12} /> Add Packet
                   </button>

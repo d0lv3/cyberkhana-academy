@@ -194,7 +194,7 @@ const SimulationImport: React.FC<SimulationImportProps> = ({ current, onClose, o
               placeholder='{ "format": "cyberkhana-simulation", ... }'
               spellCheck={false}
               rows={5}
-              className={`${field} resize-y font-mono text-[11px] leading-relaxed`}
+              className={`${field} resize-y font-mono text-[12px] leading-relaxed`}
             />
           </div>
           {fileError && (

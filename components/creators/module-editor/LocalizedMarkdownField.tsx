@@ -10,6 +10,7 @@ interface LocalizedMarkdownFieldProps {
   onChange: (next: Pair) => void;
   editing: EditingLanguage;
   placeholder?: Pair;
+  hint?: string;
 }
 
 /**
@@ -20,7 +21,7 @@ interface LocalizedMarkdownFieldProps {
  * beside it as it was typed, markdown and all, since the headings and code
  * blocks are part of what has to be carried across.
  */
-const LocalizedMarkdownField: React.FC<LocalizedMarkdownFieldProps> = ({ label, value, onChange, editing, placeholder }) => {
+const LocalizedMarkdownField: React.FC<LocalizedMarkdownFieldProps> = ({ label, value, onChange, editing, placeholder, hint }) => {
   const tr = useTr();
   const { lang } = editing;
   const other = otherLang(lang);
@@ -34,11 +35,12 @@ const LocalizedMarkdownField: React.FC<LocalizedMarkdownFieldProps> = ({ label, 
         <span className={labelCls}>{label}</span>
         {missing && <MissingMark lang={lang} />}
       </div>
+      {hint && <p className="-mt-0.5 mb-2 text-[13px] leading-relaxed text-[#8592ad]">{hint}</p>}
       <div className={showReference ? 'grid grid-cols-1 gap-4 2xl:grid-cols-2' : ''}>
         {showReference && (
           <div className="min-w-0">
             <div className="mb-2 flex min-h-[30px] items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-[11px] font-semibold text-[#8592ad]">
+              <span className="flex items-center gap-2 text-[12px] font-semibold text-[#8592ad]">
                 <LangTag lang={other} />
                 {other === 'ar'
                   ? tr('The Arabic, for reference', 'النص العربي للمراجعة')
@@ -48,7 +50,7 @@ const LocalizedMarkdownField: React.FC<LocalizedMarkdownFieldProps> = ({ label, 
                 <button
                   type="button"
                   onClick={() => onChange({ ...value, [lang]: value[other] })}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#263248] px-2 py-1 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#00a859]/40 hover:text-[#00a859]"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#263248] px-2 py-1 text-[12px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#00a859]/40 hover:text-[#00a859]"
                 >
                   <CopyPlus size={12} aria-hidden="true" />
                   {tr('Copy it over to translate', 'انسخه لتترجمه')}

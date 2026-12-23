@@ -1,28 +1,54 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, Edit3, Trash2, BookOpen, Trophy, ChevronDown, ChevronRight, Eye, EyeOff, Image, Lock, ShieldCheck, Code, Layers, User, Users } from 'lucide-react';
-import EnhancedCard from '../../components/ui/EnhancedCard';
-import Button from '../../components/ui/EnhancedButton';
-import CreatorLayout from '../../components/creators/CreatorLayout';
-import StatusBadge from '../../components/creators/StatusBadge';
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BookOpen, Code, Eye, EyeOff, Image, Pencil, Plus, Trophy } from 'lucide-react';
 import CoverImageUploader from '../../components/creators/CoverImageUploader';
+import ShareTab from '../../components/creators/ShareTab';
+import StatusBadge from '../../components/creators/StatusBadge';
+import StudioList, { type ListGroup, type ListRow, type ListScope } from '../../components/creators/studio/StudioList';
+import { btnPrimary, btnQuiet, btnSecond, controlCls, Dialog, MoreMenu, type MenuAction } from '../../components/creators/studio/ui';
+import { studioType } from '../../components/creators/studio/studioTypes';
+import { count } from '../../components/creators/studio/format';
+import { checksOfConcept, checksOfLanguage, checksOfProgrammingModule } from '../../components/creators/studio/checks';
+import {
+  confirmDelete,
+  deleteAction,
+  leaveAction,
+  leaveShare,
+  loadShares,
+  ownerName,
+  pendingFirst,
+  publishAction,
+  sayFailed,
+  switchAnyone,
+  switchPublished,
+  useRemote,
+  withStatus,
+} from '../../components/creators/studio/listData';
 import { confirmDialog } from '../../components/ui/ConfirmHost';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { hasPerm } from '../../services/permissions';
-import { getProgrammingLanguages, getAllProgrammingLanguagesForAdmin, isBuiltinLanguage } from '../../data/programming';
 import {
-  getCreatorProgrammingPatches,
-  getCreatorLanguages,
-  deleteProgrammingLanguage,
+  getAllProgrammingLanguagesForAdmin,
+  getProgrammingLanguages,
+  isBuiltinLanguage,
+  programmingLanguages,
+} from '../../data/programming';
+import type { ProgrammingConcept, ProgrammingLanguage, ProgrammingModule } from '../../data/programming/types';
+import {
   deleteProgrammingConcept,
+  deleteProgrammingLanguage,
   deleteProgrammingModule,
-  saveProgrammingModule,
+  fetchAllModeratableProgrammingForAdmin,
+  getCreatorLanguages,
+  getCreatorProgrammingPatches,
+  isBuiltinLanguageHidden,
+  saveProgrammingAsAdmin,
+  saveProgrammingConcept,
   saveProgrammingLanguage,
   saveProgrammingLanguageCoverSvg,
+  saveProgrammingModule,
   setBuiltinLanguageHidden,
-  isBuiltinLanguageHidden,
-  fetchAllModeratableProgrammingForAdmin,
   type AdminProgrammingPatch,
 } from '../../services/creatorDataService';
 import {
@@ -30,1161 +56,946 @@ import {
   type CreatorMeta,
   type CreatorProgrammingConcept,
   type CreatorProgrammingLanguage,
+  type ProgrammingPatch,
 } from '../../services/creatorTypes';
-import type { ProgrammingConcept, ProgrammingLanguage, ProgrammingModule } from '../../data/programming/types';
-import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
-import { ownerLabel } from './ownerLabel';
-import ShareTab from '../../components/creators/ShareTab';
-import {
-  fetchSharedWithMe,
-  saveSharedProgramming,
-  deleteSharedProgramming,
-  BUCKET_LABEL,
-  type CollabPerson,
-} from '../../services/collabService';
-import type { ProgrammingPatch } from '../../services/creatorTypes';
+import { deleteSharedProgramming, saveSharedProgramming, BUCKET_LABEL } from '../../services/collabService';
 import { stashSet } from '../../services/studioStash';
+import { pickText } from '../../services/contentLang';
+import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
 
-type DisplayModule = ProgrammingModule & Partial<CreatorMeta>;
+const type = studioType('programming');
+const BUCKET = 'programming-patches' as const;
 
-/** An entry in someone else's published patch, with the owner resolved. */
-interface ForeignEntry<T> {
-  ownerId: string;
-  ownerName: string;
-  languageSlug: string;
-  moduleSlug?: string;
-  item: T;
+type StudioModule = ProgrammingModule & Partial<CreatorMeta>;
+/** Whose patch something is in, when it is not mine. */
+interface Owner {
+  id: string;
+  name: string;
+  how: 'admin' | 'shared';
 }
 
-/** One line in the admin's "all published programming content" list. */
-type PublishedRow =
-  | { kind: 'language'; entry: ForeignEntry<CreatorProgrammingLanguage> }
-  | { kind: 'module'; entry: ForeignEntry<DisplayModule> }
-  | { kind: 'concept'; entry: ForeignEntry<CreatorProgrammingConcept> };
-
-/** Display title for a row — languages carry a name, the rest carry a title. */
-const titleOf = (row: PublishedRow): string =>
-  row.kind === 'language' ? row.entry.item.name : row.entry.item.title.en || '';
-
-/** Short glyph drawn on the language card art. Matches LanguageCard. */
+/** Short glyph for a language. Matches LanguageCard. */
 const glyphFor = (l: Pick<ProgrammingLanguage, 'slug' | 'name'>): string =>
-  l.slug === 'python' ? 'Py' : l.slug === 'c' ? 'C' : l.slug === 'cpp' ? 'C++' : l.slug === 'rust' ? 'Rs' : l.slug === 'bash' ? '$_' : l.name.slice(0, 2);
+  ({ python: 'Py', c: 'C', cpp: 'C++', rust: 'Rs', bash: '$_' })[l.slug] ?? l.name.slice(0, 2);
 
-const ProgrammingCreator: React.FC = () => {
-  const navigate = useNavigate();
-  const { t, lang: uiLang } = useLang();
-  const { user } = useAuth();
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [coverOpen, setCoverOpen] = useState<Record<string, boolean>>({});
-
-  // Capability gates — the admin grants these per creator.
-  const canProgramming = hasPerm(user, 'programming');
-  const canLanguages = hasPerm(user, 'programming-languages');
-  const isAdmin = user?.role === 'admin';
-
-  const patches = getCreatorProgrammingPatches();
-
-  /* ── Admin: every published programming item on the platform ──
-   * Two jobs. The flat list at the bottom of the page is the "see everything"
-   * view, mirroring OS Modules — this admin's own published work included, so
-   * there is one place that shows what is actually live. The id-keyed maps put
-   * the owner back on the catalog rows above, since the merge collapses every
-   * author's patches into one list that otherwise carries no owner. */
-  const [publishedPatches, setPublishedPatches] = useState<AdminProgrammingPatch[]>([]);
-
-  useEffect(() => {
-    if (!isAdmin) return;
-    let cancelled = false;
-
-    fetchAllModeratableProgrammingForAdmin()
-      .then((patches) => {
-        if (!cancelled) setPublishedPatches(patches);
-      })
-      .catch(() => {
-        if (!cancelled) setPublishedPatches([]);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdmin, refreshKey]);
-
-  const { foreignModules, foreignConcepts, publishedRows } = useMemo(() => {
-    const mods = new Map<string, ForeignEntry<DisplayModule>>();
-    const concepts = new Map<string, ForeignEntry<CreatorProgrammingConcept>>();
-    const rows: PublishedRow[] = [];
-
-    for (const patch of publishedPatches) {
-      const owner = { ownerId: patch._ownerId, ownerName: patch._ownerName };
-      const languageSlug = patch.languageSlug;
-
-      if (patch.newLanguage) {
-        rows.push({ kind: 'language', entry: { ...owner, languageSlug, item: patch.newLanguage } });
-      }
-      for (const mod of patch.newModules ?? []) {
-        const entry = { ...owner, languageSlug, item: mod };
-        mods.set(mod.id, entry);
-        rows.push({ kind: 'module', entry });
-      }
-      for (const [moduleSlug, list] of Object.entries(patch.newConcepts ?? {})) {
-        for (const concept of list) {
-          const entry = { ...owner, languageSlug, moduleSlug, item: concept };
-          concepts.set(concept.id, entry);
-          rows.push({ kind: 'concept', entry });
-        }
-      }
-    }
-
-    // Anything awaiting review floats to the top — that is the queue an admin
-    // opened this page to work through, and it would otherwise be scattered
-    // among the far more numerous published rows. Below it, group by language,
-    // then languages/modules before the lessons inside them.
-    const rank = { language: 0, module: 1, concept: 2 } as const;
-    const pending = (r: PublishedRow) => (statusOf(r.entry.item) === 'in_review' ? 0 : 1);
-    rows.sort(
-      (a, b) =>
-        pending(a) - pending(b) ||
-        a.entry.languageSlug.localeCompare(b.entry.languageSlug) ||
-        rank[a.kind] - rank[b.kind] ||
-        titleOf(a).localeCompare(titleOf(b))
-    );
-
-    return { foreignModules: mods, foreignConcepts: concepts, publishedRows: rows };
-  }, [publishedPatches]);
-
-  const otherAuthorCount = publishedRows.filter((r) => r.entry.ownerId !== user?._id).length;
-
-  /* ── Programming content another creator has shared with me ──
-   * Patches are nested rather than id-keyed, so this flattens them into the
-   * same language / module / lesson rows the admin list uses. */
-  const [sharedPatches, setSharedPatches] = useState<
-    { grantId: string; owner: CollabPerson | null; patches: ProgrammingPatch[] }[]
-  >([]);
-
-  const loadShared = useCallback(() => {
-    fetchSharedWithMe<ProgrammingPatch>()
-      .then((buckets) =>
-        setSharedPatches(
-          buckets
-            .filter((b) => b.bucket === 'programming-patches')
-            .map((b) => ({ grantId: b.grantId, owner: b.owner, patches: b.items }))
-        )
-      )
-      .catch(() => setSharedPatches([]));
-  }, []);
-  useEffect(loadShared, [loadShared, refreshKey]);
-
-  const sharedGroups = useMemo(
-    () =>
-      sharedPatches.map((group) => {
-        const rows: PublishedRow[] = [];
-        const ownerId = group.owner?.id ?? '';
-        const ownerName = group.owner?.displayName ?? '';
-        for (const patch of group.patches) {
-          const base = { ownerId, ownerName, languageSlug: patch.languageSlug };
-          if (patch.newLanguage) rows.push({ kind: 'language', entry: { ...base, item: patch.newLanguage } });
-          for (const mod of patch.newModules ?? []) rows.push({ kind: 'module', entry: { ...base, item: mod } });
-          for (const [moduleSlug, list] of Object.entries(patch.newConcepts ?? {})) {
-            for (const concept of list) {
-              rows.push({ kind: 'concept', entry: { ...base, moduleSlug, item: concept } });
-            }
-          }
-        }
-        const rank = { language: 0, module: 1, concept: 2 } as const;
-        rows.sort(
-          (a, b) =>
-            a.entry.languageSlug.localeCompare(b.entry.languageSlug) ||
-            rank[a.kind] - rank[b.kind] ||
-            titleOf(a).localeCompare(titleOf(b))
-        );
-        return { ...group, rows };
-      }),
-    [sharedPatches]
+/** The line above a language's modules: what it is, and what can be done to it. */
+const LanguageBar: React.FC<{
+  language: ProgrammingLanguage;
+  meta: string;
+  note?: string;
+  status?: React.ReactNode;
+  addTo?: string;
+  actions: MenuAction[];
+}> = ({ language, meta, note, status, addTo, actions }) => {
+  const { lang } = useLang();
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[#1f2a3e] pb-2.5">
+      <span
+        aria-hidden
+        dir="ltr"
+        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] border text-xs font-bold"
+        style={{ color: language.color, borderColor: `${language.color}40`, backgroundColor: `${language.color}14` }}
+      >
+        {glyphFor(language)}
+      </span>
+      <span className="text-[15px] font-semibold text-[#f3f6ff]">
+        <bdi>{language.name}</bdi>
+      </span>
+      <span className="text-[13px] text-[#9aa5bf]">{meta}</span>
+      {status}
+      {note && <span className="text-[13px] font-medium text-[#f3a43a]">{note}</span>}
+      <span className="ms-auto flex items-center gap-1">
+        {addTo && (
+          <Link to={addTo} className={btnQuiet}>
+            <Plus size={16} aria-hidden /> {lang === 'ar' ? 'أضف وحدة' : 'Add a module'}
+          </Link>
+        )}
+        {actions.length > 0 && <MoreMenu actions={actions} of={language.name} />}
+      </span>
+    </div>
   );
+};
 
-  /** Open a shared row in its editor, writing back to the owner's patch. */
-  const editSharedRow = (row: PublishedRow) => {
-    const { entry } = row;
-    if (row.kind === 'language') {
-      stashAdminEdit({ kind: 'language', ownerId: entry.ownerId, ownerName: entry.ownerName, languageSlug: entry.languageSlug, item: row.entry.item });
-      navigate(`/creators/programming/edit-language/${entry.languageSlug}?shared=1`);
-      return;
-    }
-    if (row.kind === 'module') {
-      stashAdminEdit({ kind: 'module', ownerId: entry.ownerId, ownerName: entry.ownerName, languageSlug: entry.languageSlug, item: row.entry.item });
-      navigate(`/creators/programming/edit-module/${entry.languageSlug}/${row.entry.item.id}?shared=1`);
-      return;
-    }
-    stashAdminEdit({
-      kind: 'concept',
-      ownerId: entry.ownerId,
-      ownerName: entry.ownerName,
-      languageSlug: entry.languageSlug,
-      moduleSlug: row.entry.moduleSlug!,
-      item: row.entry.item,
-    });
-    navigate(
-      `/creators/programming/${entry.languageSlug}/${row.entry.moduleSlug}/${row.entry.item.slug}?shared=1`
-    );
-  };
-
-  const toggleSharedRowPublish = async (row: PublishedRow) => {
-    const { entry } = row;
-    const next = statusOf(entry.item) === 'published' ? 'draft' : 'published';
-    await saveSharedProgramming({
-      ownerId: entry.ownerId,
-      languageSlug: entry.languageSlug,
-      kind: row.kind,
-      moduleSlug: entry.moduleSlug,
-      item: { ...entry.item, status: next, isPublished: next === 'published', updatedAt: new Date().toISOString() },
-    });
-    setRefreshKey((k) => k + 1);
-  };
-
-  const deleteSharedRow = async (row: PublishedRow) => {
-    const { entry } = row;
-    const ok = await confirmDialog({
-      title: uiLang === 'ar' ? 'حذف من محتوى مالكه؟' : "Delete from its owner's content?",
-      message:
-        row.kind === 'language'
-          ? uiLang === 'ar'
-            ? 'ستُحذف هذه اللغة وكل وحداتها ودروسها نهائيًا.'
-            : 'This language and ALL of its modules and lessons will be permanently removed.'
-          : row.kind === 'module'
-            ? uiLang === 'ar'
-              ? 'ستُحذف هذه الوحدة وكل دروسها نهائيًا.'
-              : 'This module and all of its lessons will be permanently removed.'
-            : uiLang === 'ar'
-              ? 'سيُحذف هذا الدرس نهائيًا.'
-              : 'This lesson will be permanently removed.',
-      confirmLabel: t('studio.delete'),
-    });
-    if (!ok) return;
-    await deleteSharedProgramming({
-      ownerId: entry.ownerId,
-      languageSlug: entry.languageSlug,
-      kind: row.kind,
-      moduleSlug: entry.moduleSlug,
-      itemId: row.kind === 'language' ? undefined : (entry.item as { id: string }).id,
-    });
-    setRefreshKey((k) => k + 1);
-  };
-
-  // Catalog languages (static + published creator languages) + my own DRAFT
-  // languages, which the public merge hides until published. Admins see the
-  // full studio view, hidden built-ins included, so one can still be found
-  // and brought back; everyone else sees exactly what students see.
-  const publishedLanguages = isAdmin ? getAllProgrammingLanguagesForAdmin() : getProgrammingLanguages();
-  const listedSlugs = new Set(publishedLanguages.map((l) => l.slug));
-  const draftLanguages: ProgrammingLanguage[] = getCreatorLanguages()
-    .filter((d) => !listedSlugs.has(d.slug))
-    .map((d) => ({
-      id: d.slug,
-      slug: d.slug,
-      name: d.name,
-      color: d.color || '#9fef00',
-      available: true,
-      description: d.description ?? { en: '', ar: '' },
-      coverSvg: patches.find((p) => p.languageSlug === d.slug)?.languageCoverSvg,
-      modules: [],
-    }));
-  const languages = [...publishedLanguages, ...draftLanguages];
-
-  /** My own definition for this language, when I created it. */
-  const ownLanguageDef = (slug: string) => patches.find((p) => p.languageSlug === slug)?.newLanguage;
-
-  const handleToggleLanguagePublish = (slug: string) => {
-    const def = ownLanguageDef(slug);
-    if (!def) return;
-    const next = statusOf(def) === 'published' ? 'draft' : 'published';
-    saveProgrammingLanguage({ ...def, status: next, isPublished: next === 'published' });
-    setRefreshKey((k) => k + 1);
-  };
-
-  /** Is this built-in language hidden from students right now? */
-  const isBuiltinHidden = (slug: string) => isBuiltinLanguageHidden(slug);
-
-  const handleToggleBuiltinVisibility = async (slug: string, name: string) => {
-    const hidden = isBuiltinHidden(slug);
-    if (!hidden) {
-      // Going hidden is the consequential direction — every student loses
-      // this language right away, so it asks first. Bringing it back does not.
-      const ok = await confirmDialog({
-        title: uiLang === 'ar' ? `إخفاء ${name}؟` : `Hide ${name}?`,
-        message:
-          uiLang === 'ar'
-            ? 'ستختفي هذه اللغة عن كل الطلاب فورًا. محتواها يبقى كما هو، ويمكنك إعادة نشرها في أي وقت من هنا.'
-            : 'This language disappears from every student’s catalog right away. Its content is untouched, and you can bring it back any time from here.',
-        confirmLabel: uiLang === 'ar' ? 'إخفاء' : 'Hide',
-      });
-      if (!ok) return;
-    }
-    setBuiltinLanguageHidden(slug, !hidden);
-    setRefreshKey((k) => k + 1);
-  };
-
-  const handleDeleteLanguage = async (slug: string, name: string) => {
-    if (
-      await confirmDialog({
-        title: uiLang === 'ar' ? `حذف لغة ${name}؟` : `Delete ${name}?`,
-        message:
-          uiLang === 'ar'
-            ? 'ستُحذف هذه اللغة وكل وحداتها ودروسها نهائيًا.'
-            : 'This language and ALL of its modules and lessons will be permanently removed.',
-        confirmLabel: t('studio.delete'),
-      })
-    ) {
-      deleteProgrammingLanguage(slug);
-      setRefreshKey((k) => k + 1);
-    }
-  };
-
-  const toggleExpand = (key: string) => {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const handleDeleteConcept = async (langSlug: string, modSlug: string, conceptId: string) => {
-    if (
-      await confirmDialog({
-        title: uiLang === 'ar' ? 'حذف المفهوم؟' : 'Delete concept?',
-        message:
-          uiLang === 'ar'
-            ? 'سيُحذف هذا الدرس/التحدي نهائيًا.'
-            : 'This lesson/challenge will be permanently removed.',
-        confirmLabel: t('studio.delete'),
-      })
-    ) {
-      deleteProgrammingConcept(langSlug, modSlug, conceptId);
-      setRefreshKey((k) => k + 1);
-    }
-  };
-
-  const handleDeleteModule = async (langSlug: string, moduleId: string) => {
-    if (
-      await confirmDialog({
-        title: uiLang === 'ar' ? 'حذف الوحدة؟' : 'Delete module?',
-        message:
-          uiLang === 'ar'
-            ? 'ستُحذف هذه الوحدة وكل مفاهيمها نهائيًا.'
-            : 'This module and all of its concepts will be permanently removed.',
-        confirmLabel: t('studio.delete'),
-      })
-    ) {
-      deleteProgrammingModule(langSlug, moduleId);
-      setRefreshKey((k) => k + 1);
-    }
-  };
-
-  // Get creator concepts for a given lang+module
-  const getCreatorConcepts = (langSlug: string, moduleSlug: string) => {
-    const patch = patches.find((p) => p.languageSlug === langSlug);
-    return patch?.newConcepts[moduleSlug] || [];
-  };
-
-  // Check if a module is creator-made
-  const isCreatorModule = (langSlug: string, moduleId: string) => {
-    const patch = patches.find((p) => p.languageSlug === langSlug);
-    return patch?.newModules.some((m) => m.id === moduleId) || false;
-  };
-
-  /** Is this concept in MY patches? (Then it edits through the normal path.) */
-  const isOwnConcept = (langSlug: string, moduleSlug: string, conceptId: string) =>
-    getCreatorConcepts(langSlug, moduleSlug).some((c) => c.id === conceptId);
-
-  const stashAdminEdit = (stash: AdminProgrammingStash) => {
-    stashSet(ADMIN_PROGRAMMING_STASH, JSON.stringify(stash));
-  };
-
-  /* ── Open a row in the right editing mode ──
-   * mine → own bucket; another author's → admin in-place edit; neither → it's
-   * built-in, so copy-on-write. Only admins ever reach the last two. */
-
-  const editModule = (langSlug: string, mod: DisplayModule) => {
-    if (isCreatorModule(langSlug, mod.id)) {
-      navigate(`/creators/programming/edit-module/${langSlug}/${mod.id}`);
-      return;
-    }
-    const foreign = foreignModules.get(mod.id);
-    if (foreign) {
-      stashAdminEdit({
-        kind: 'module',
-        ownerId: foreign.ownerId,
-        ownerName: foreign.ownerName,
-        languageSlug: foreign.languageSlug,
-        item: foreign.item,
-      });
-      navigate(`/creators/programming/edit-module/${foreign.languageSlug}/${mod.id}?admin=1`);
-      return;
-    }
-    navigate(`/creators/programming/edit-module/${langSlug}/${mod.id}?builtin=1`);
-  };
-
-  /** Open a published language: mine goes through the normal own-bucket editor
-   * (local-first, so the cache stays in step); anyone else's goes through the
-   * server-side admin edit. */
-  const editForeignLanguage = (entry: ForeignEntry<CreatorProgrammingLanguage>) => {
-    if (entry.ownerId === user?._id) {
-      navigate(`/creators/programming/edit-language/${entry.languageSlug}`);
-      return;
-    }
-    stashAdminEdit({
-      kind: 'language',
-      ownerId: entry.ownerId,
-      ownerName: entry.ownerName,
-      languageSlug: entry.languageSlug,
-      item: entry.item,
-    });
-    navigate(`/creators/programming/edit-language/${entry.languageSlug}?admin=1`);
-  };
-
-  const editConcept = (langSlug: string, moduleSlug: string, concept: ProgrammingConcept) => {
-    const base = `/creators/programming/${langSlug}/${moduleSlug}/${concept.slug}`;
-    if (isOwnConcept(langSlug, moduleSlug, concept.id)) {
-      navigate(base);
-      return;
-    }
-    const foreign = foreignConcepts.get(concept.id);
-    if (foreign) {
-      stashAdminEdit({
-        kind: 'concept',
-        ownerId: foreign.ownerId,
-        ownerName: foreign.ownerName,
-        languageSlug: foreign.languageSlug,
-        moduleSlug: foreign.moduleSlug ?? moduleSlug,
-        item: foreign.item,
-      });
-      navigate(`${base}?admin=1`);
-      return;
-    }
-    navigate(`${base}?builtin=1`);
-  };
-
-  // Modules to display in the studio: merged (published) + the creator's own
-  // drafts (which the consumer merge hides until published).
-  const getDisplayModules = (langSlug: string, mergedModules: ProgrammingModule[]): DisplayModule[] => {
-    const patch = patches.find((p) => p.languageSlug === langSlug);
-    const existingIds = new Set(mergedModules.map((m) => m.id));
-    const drafts = (patch?.newModules ?? []).filter((m) => !existingIds.has(m.id));
-    return [...mergedModules, ...drafts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  };
-
-  const handleToggleModulePublish = (langSlug: string, mod: any) => {
-    const next = statusOf(mod) === 'published' ? 'draft' : 'published';
-    saveProgrammingModule(langSlug, { ...mod, status: next, isPublished: next === 'published' });
-    setRefreshKey((k) => k + 1);
-  };
-
-  const handleSaveCover = (langSlug: string, svg: string) => {
-    saveProgrammingLanguageCoverSvg(langSlug, svg);
-    setRefreshKey((k) => k + 1);
-  };
+/** Where a new concept goes. Asked first, because everything after depends on
+ *  it: the language decides what runs the code. */
+const NewConcept: React.FC<{
+  languages: { language: ProgrammingLanguage; modules: StudioModule[] }[];
+  onClose: () => void;
+}> = ({ languages, onClose }) => {
+  const { lang } = useLang();
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  const navigate = useNavigate();
+  const [slug, setSlug] = useState(() => (languages.find((l) => l.modules.length) ?? languages[0])?.language.slug ?? '');
+  const chosen = languages.find((l) => l.language.slug === slug);
+  const [moduleSlug, setModuleSlug] = useState('');
+  const picked = chosen?.modules.find((m) => m.slug === moduleSlug) ?? chosen?.modules[0];
 
   return (
-    <CreatorLayout
-      title={uiLang === 'ar' ? 'محتوى برمجي' : 'Programming Content'}
-      backTo="/creators"
-      backLabel={t('studio.contentStudio')}
-    >
-      <div className="space-y-6">
-        {isAdmin && (
-          <div className="flex items-start gap-3 rounded-lg border border-[#f3a43a]/30 bg-[#f3a43a]/10 px-4 py-3">
-            <ShieldCheck size={16} className="text-[#f3a43a] mt-0.5 flex-shrink-0" />
-            <div className="text-xs text-[#d2d7e3]">
-              {uiLang === 'ar' ? (
-                <>
-                  <span className="font-bold text-[#f3a43a]">مشرف</span>، كل وحدة ودرس منشور أدناه
-                  قابل للتعديل مهما كان مؤلفه
-                  {otherAuthorCount > 0 ? ` (${otherAuthorCount} من مؤلفين آخرين)` : ''}. المحتوى المدمج
-                  يُفتح بنسخ-عند-التعديل: أول حفظ ينشئ نسخة قابلة للتعديل تحل محل الأصل.
-                </>
-              ) : (
-                <>
-                  <span className="font-bold text-[#f3a43a]">Admin</span>, every published module
-                  and lesson below is editable, whoever wrote it
-                  {otherAuthorCount > 0 ? ` (${otherAuthorCount} by other authors)` : ''}. Built-in content
-                  opens copy-on-write: the first save creates an editable copy that replaces the
-                  original.
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {(canLanguages || canProgramming) && (
-          <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
-            <p className="text-sm text-[#9aa5bf] max-w-lg">
-              {canLanguages
-                ? uiLang === 'ar'
-                  ? 'يمكنك إنشاء لغات برمجة جديدة في الكتالوج، ثم إضافة الوحدات والدروس إليها.'
-                  : 'You can create new programming languages in the catalog, then fill them with modules and lessons.'
-                : uiLang === 'ar'
-                  ? 'أضف الوحدات والدروس إلى اللغات الموجودة.'
-                  : 'Add modules and lessons to the existing languages.'}
-            </p>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <ShareTab
-                bucket="programming-patches"
-                label={BUCKET_LABEL['programming-patches'][uiLang]}
-                onChange={() => setRefreshKey((k) => k + 1)}
-              />
-              {canLanguages && (
-                <Button
-                  size="sm"
-                  leftIcon={<Plus size={14} />}
-                  onClick={() => navigate('/creators/programming/new-language')}
-                >
-                  {uiLang === 'ar' ? 'لغة جديدة' : 'New Language'}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {languages.map((lang) => (
-          <EnhancedCard key={lang.id} padding="none" className="overflow-hidden">
-            {/* Language header */}
-            <div className="h-1" style={{ backgroundColor: lang.color }} />
-            <div className="px-5 py-4 border-b border-[#263248]">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-10 h-10 rounded-lg flex items-center justify-center text-sm font-black"
-                    style={{
-                      backgroundColor: `${lang.color}15`,
-                      border: `1px solid ${lang.color}30`,
-                      color: lang.color,
-                    }}
-                  >
-                    {glyphFor(lang)}
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-[#f3f6ff] flex items-center gap-2">
-                      {lang.name}
-                      {!lang.available && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#8592ad]">
-                          <Lock size={10} /> {uiLang === 'ar' ? 'قريباً' : 'Coming Soon'}
-                        </span>
-                      )}
-                      {isBuiltinLanguage(lang.slug) && isAdmin && isBuiltinHidden(lang.slug) && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-400">
-                          <EyeOff size={10} /> {uiLang === 'ar' ? 'مخفية عن الطلاب' : 'Hidden from students'}
-                        </span>
-                      )}
-                    </h2>
-                    <p className="text-xs text-[#8592ad]">
-                      {lang.available
-                        ? `${getDisplayModules(lang.slug, lang.modules).length} ${t('studio.modulesLabel')}`
-                        : uiLang === 'ar'
-                          ? 'الغلاف قابل للتعديل'
-                          : 'Cover art editable'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Another author's published language: admin edit only.
-                      A built-in's foreign override is handled by the
-                      built-in block below instead, alongside hide/show. */}
-                  {(() => {
-                    if (ownLanguageDef(lang.slug) || !isAdmin || isBuiltinLanguage(lang.slug)) return null;
-                    const foreignLang = publishedRows.find(
-                      (r): r is Extract<PublishedRow, { kind: 'language' }> =>
-                        r.kind === 'language' &&
-                        r.entry.languageSlug === lang.slug &&
-                        r.entry.ownerId !== user?._id
-                    );
-                    if (!foreignLang) return null;
-                    return (
-                      <div className="flex items-center gap-1.5" dir="ltr">
-                        <span className="hidden md:inline text-[10px] font-medium text-[#7c8aa6]">
-                          {foreignLang.entry.ownerName}
-                        </span>
-                        <StatusBadge status={statusOf(foreignLang.entry.item)} />
-                        <button
-                          onClick={() => editForeignLanguage(foreignLang.entry)}
-                          title={uiLang === 'ar' ? 'تعديل (مشرف)' : 'Edit as admin'}
-                          className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#f3a43a] hover:bg-[#f3a43a]/10 transition-all"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                      </div>
-                    );
-                  })()}
-                  {/* Built-in language: an admin's edit + hide/show, never a
-                      permitted creator's. Kept apart from the "own creator
-                      language" block below, whose delete would wipe the
-                      whole patch — modules and concept overrides included. */}
-                  {(() => {
-                    if (!isAdmin || !isBuiltinLanguage(lang.slug)) return null;
-                    const hidden = isBuiltinHidden(lang.slug);
-                    // Someone else already overrode this built-in's metadata:
-                    // edit goes to that same override, in place, rather than
-                    // starting a second, competing one of my own.
-                    const foreignLang = publishedRows.find(
-                      (r): r is Extract<PublishedRow, { kind: 'language' }> =>
-                        r.kind === 'language' &&
-                        r.entry.languageSlug === lang.slug &&
-                        r.entry.ownerId !== user?._id
-                    );
-                    return (
-                      <div className="flex items-center gap-1.5" dir="ltr">
-                        {foreignLang && (
-                          <span className="hidden md:inline text-[10px] font-medium text-[#7c8aa6]">
-                            {foreignLang.entry.ownerName}
-                          </span>
-                        )}
-                        <button
-                          onClick={() => handleToggleBuiltinVisibility(lang.slug, lang.name)}
-                          title={
-                            hidden
-                              ? uiLang === 'ar'
-                                ? 'نشر للطلاب'
-                                : 'Publish to students'
-                              : uiLang === 'ar'
-                                ? 'إخفاء عن الطلاب'
-                                : 'Hide from students'
-                          }
-                          className={`w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md transition-all ${
-                            hidden
-                              ? 'text-red-400 hover:text-[#00a859] hover:bg-[#00a859]/10'
-                              : 'text-[#8592ad] hover:text-red-400 hover:bg-red-500/10'
-                          }`}
-                        >
-                          {hidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                        </button>
-                        <button
-                          onClick={() =>
-                            foreignLang
-                              ? editForeignLanguage(foreignLang.entry)
-                              : navigate(`/creators/programming/edit-language/${lang.slug}?builtin=1`)
-                          }
-                          title={uiLang === 'ar' ? 'تعديل (مشرف)' : 'Edit as admin'}
-                          className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#f3a43a] hover:bg-[#f3a43a]/10 transition-all"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                      </div>
-                    );
-                  })()}
-                  {/* Own creator language: lifecycle + edit + delete */}
-                  {(() => {
-                    if (isBuiltinLanguage(lang.slug)) return null;
-                    const def = ownLanguageDef(lang.slug);
-                    if (!def || !canLanguages) return null;
-                    return (
-                      <div className="flex items-center gap-1.5" dir="ltr">
-                        <StatusBadge status={statusOf(def)} />
-                        <button
-                          onClick={() => handleToggleLanguagePublish(lang.slug)}
-                          title={statusOf(def) === 'published' ? t('studio.unpublish') : t('studio.publish')}
-                          className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#00a859] hover:bg-[#00a859]/10 transition-all"
-                        >
-                          {statusOf(def) === 'published' ? <EyeOff size={13} /> : <Eye size={13} />}
-                        </button>
-                        <button
-                          onClick={() => navigate(`/creators/programming/edit-language/${lang.slug}`)}
-                          title={uiLang === 'ar' ? 'تعديل اللغة' : 'Edit language'}
-                          className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-[#60a5fa] hover:bg-[#60a5fa]/10 transition-all"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteLanguage(lang.slug, lang.name)}
-                          title={uiLang === 'ar' ? 'حذف اللغة' : 'Delete language'}
-                          className="w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] hover:text-red-400 hover:bg-red-500/10 transition-all"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    );
-                  })()}
-                  {(canProgramming || canLanguages) && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      leftIcon={<Image size={12} />}
-                      onClick={() => setCoverOpen((p) => ({ ...p, [lang.slug]: !p[lang.slug] }))}
-                    >
-                      {uiLang === 'ar' ? 'الغلاف' : 'Cover'}
-                    </Button>
-                  )}
-                  {lang.available && canProgramming && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      leftIcon={<Plus size={12} />}
-                      onClick={() => navigate(`/creators/programming/new-module/${lang.slug}`)}
-                    >
-                      {t('studio.addModule')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {/* Cover-art editor */}
-              {(coverOpen[lang.slug] ?? false) && (
-                <div className="mt-4 pt-4 border-t border-[#263248]">
-                  <CoverImageUploader
-                    value={lang.coverSvg ?? ''}
-                    onChange={(cover) => handleSaveCover(lang.slug, cover)}
-                    accent={lang.color}
-                    label={uiLang === 'ar' ? 'غلاف اللغة' : 'Language Cover'}
-                    shownOn={uiLang === 'ar' ? 'بطاقة اللغة' : 'the language card'}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Modules — available languages only */}
-            {lang.available && (
-            <div className="divide-y divide-[#263248]/50">
-              {getDisplayModules(lang.slug, lang.modules).map((mod) => {
-                const key = `${lang.slug}-${mod.slug}`;
-                const isExpanded = expanded[key] ?? false;
-                const creatorConcepts = getCreatorConcepts(lang.slug, mod.slug);
-                const isCreatorMod = isCreatorModule(lang.slug, mod.id);
-                const foreignMod = isCreatorMod ? undefined : foreignModules.get(mod.id);
-
-                return (
-                  <div key={mod.id}>
-                    {/* Module row. A div, not a button: it carries its own
-                        action buttons, and a button may not nest one. */}
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      aria-expanded={isExpanded}
-                      onClick={() => toggleExpand(key)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          toggleExpand(key);
-                        }
-                      }}
-                      className="w-full flex items-center gap-3 px-5 py-3 hover:bg-[#182235]/50 transition-colors text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00a859]/50"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown size={14} className="text-[#8592ad] flex-shrink-0" />
-                      ) : (
-                        <ChevronRight size={14} className="text-[#8592ad] flex-shrink-0" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <span className="text-sm font-semibold text-[#d2d7e3]">
-                          {mod.title.en}
-                        </span>
-                        <span className="text-xs text-[#7c8aa6] ml-2">
-                          {mod.concepts.length} {t('studio.conceptsLabel')}
-                          {creatorConcepts.length > 0 && (
-                            <span className="text-[#00a859]"> + {creatorConcepts.length} {t('studio.customLabel')}</span>
-                          )}
-                        </span>
-                      </div>
-                      {(isCreatorMod || isAdmin) && (
-                        <div className="flex items-center gap-1.5 flex-shrink-0" dir="ltr">
-                          {foreignMod && (
-                            <span className="hidden md:inline text-[10px] font-medium text-[#7c8aa6]">
-                              {foreignMod.ownerName}
-                            </span>
-                          )}
-                          {(isCreatorMod || foreignMod) && <StatusBadge status={statusOf(mod)} />}
-                          {isCreatorMod && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleModulePublish(lang.slug, mod);
-                              }}
-                              title={statusOf(mod) === 'published' ? t('studio.unpublish') : t('studio.publish')}
-                              className="w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] hover:text-[#00a859] transition-colors"
-                            >
-                              {statusOf(mod) === 'published' ? <EyeOff size={12} /> : <Eye size={12} />}
-                            </button>
-                          )}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              editModule(lang.slug, mod);
-                            }}
-                            title={
-                              isCreatorMod
-                                ? t('studio.editModule')
-                                : uiLang === 'ar'
-                                  ? 'تعديل (مشرف)'
-                                  : 'Edit as admin'
-                            }
-                            className={`w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] transition-colors ${
-                              isCreatorMod
-                                ? 'hover:text-[#60a5fa]'
-                                : foreignMod
-                                  ? 'hover:text-[#f3a43a]'
-                                  : 'hover:text-[#9fef00]'
-                            }`}
-                          >
-                            <Edit3 size={12} />
-                          </button>
-                          {isCreatorMod && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteModule(lang.slug, mod.id);
-                              }}
-                              className="w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 transition-colors"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Concepts */}
-                    {isExpanded && (
-                      <div className="bg-[#0a0f18] border-t border-[#263248]/50">
-                        {/* Live concepts: built-in, mine, and other authors' published */}
-                        {mod.concepts.map((concept) => {
-                          const ownConcept = isOwnConcept(lang.slug, mod.slug, concept.id);
-                          const foreignConcept = ownConcept
-                            ? undefined
-                            : foreignConcepts.get(concept.id);
-                          const isCustom = (concept as Partial<CreatorMeta>).isCreatorContent === true;
-
-                          return (
-                            <div
-                              key={concept.id}
-                              className="flex items-center gap-3 px-8 py-2.5 border-b border-[#263248]/30"
-                            >
-                              {concept.type === 'challenge' ? (
-                                <Trophy size={12} className="text-[#f3a43a] flex-shrink-0" />
-                              ) : (
-                                <BookOpen size={12} className="text-[#8592ad] flex-shrink-0" />
-                              )}
-                              <span className="text-xs text-[#c4cad6] flex-1 truncate">
-                                {concept.title.en}
-                              </span>
-                              {foreignConcept && (
-                                <span className="hidden md:inline text-[10px] text-[#7c8aa6] flex-shrink-0">
-                                  {foreignConcept.ownerName}
-                                </span>
-                              )}
-                              <span className="text-[10px] text-[#7c8aa6] flex-shrink-0">
-                                {isCustom
-                                  ? uiLang === 'ar'
-                                    ? 'مخصص'
-                                    : 'Custom'
-                                  : t('studio.builtIn')}
-                              </span>
-                              {(ownConcept || isAdmin) && (
-                                <div className="flex items-center gap-1 flex-shrink-0">
-                                  <button
-                                    onClick={() => editConcept(lang.slug, mod.slug, concept)}
-                                    title={
-                                      ownConcept
-                                        ? t('studio.edit')
-                                        : uiLang === 'ar'
-                                          ? 'تعديل (مشرف)'
-                                          : 'Edit as admin'
-                                    }
-                                    className={`w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] transition-colors ${
-                                      ownConcept
-                                        ? 'hover:text-[#60a5fa]'
-                                        : foreignConcept
-                                          ? 'hover:text-[#f3a43a]'
-                                          : 'hover:text-[#9fef00]'
-                                    }`}
-                                  >
-                                    <Edit3 size={11} />
-                                  </button>
-                                  {ownConcept && (
-                                    <button
-                                      onClick={() =>
-                                        handleDeleteConcept(lang.slug, mod.slug, concept.id)
-                                      }
-                                      className="w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 transition-colors"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-
-                        {/* Creator concepts not yet in merged list */}
-                        {creatorConcepts
-                          .filter((cc) => !mod.concepts.some((c) => c.id === cc.id))
-                          .map((concept) => (
-                            <div
-                              key={concept.id}
-                              className="flex items-center gap-3 px-8 py-2.5 border-b border-[#263248]/30"
-                            >
-                              {concept.type === 'challenge' ? (
-                                <Trophy size={12} className="text-[#f3a43a] flex-shrink-0" />
-                              ) : (
-                                <BookOpen size={12} className="text-[#8592ad] flex-shrink-0" />
-                              )}
-                              <span className="text-xs text-[#c4cad6] flex-1 truncate">
-                                {concept.title.en}
-                              </span>
-                              <StatusBadge status={statusOf(concept)} />
-                              <div className="flex items-center gap-1 flex-shrink-0">
-                                <button
-                                  onClick={() =>
-                                    navigate(
-                                      `/creators/programming/${lang.slug}/${mod.slug}/${concept.slug}`
-                                    )
-                                  }
-                                  className="w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] hover:text-[#60a5fa] transition-colors"
-                                >
-                                  <Edit3 size={11} />
-                                </button>
-                                <button
-                                  onClick={() =>
-                                    handleDeleteConcept(lang.slug, mod.slug, concept.id)
-                                  }
-                                  className="w-6 h-6 touch:w-11 touch:h-11 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 transition-colors"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-
-                        {/* Add concept button */}
-                        {canProgramming && (
-                          <button
-                            onClick={() =>
-                              navigate(`/creators/programming/new-concept/${lang.slug}/${mod.slug}`)
-                            }
-                            className="flex items-center gap-1.5 px-8 py-2.5 text-xs font-medium text-[#8592ad] hover:text-[#00a859] transition-colors w-full"
-                          >
-                            <Plus size={12} /> {t('studio.addConcept')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            )}
-          </EnhancedCard>
-        ))}
-
-        {/* ── Shared with me: another creator's programming content ── */}
-        {sharedGroups.some((g) => g.rows.length > 0) && (
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center gap-2">
-              <Users size={14} className="text-[#60a5fa]" />
-              <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-                {uiLang === 'ar' ? 'مشارَك معك' : 'Shared with you'}
-              </h2>
-            </div>
-            <p className="text-xs text-[#8592ad] -mt-1">
-              {uiLang === 'ar'
-                ? 'لديك نفس صلاحيات المالك هنا: التعديل والنشر والحذف.'
-                : "You have the owner's rights here: edit, publish and delete."}
-            </p>
-
-            {sharedGroups
-              .filter((g) => g.rows.length > 0)
-              .map((group) => (
-                <div key={group.grantId} className="space-y-2">
-                  <p className="px-1 text-xs font-semibold text-[#9aa5bf]">
-                    {uiLang === 'ar' ? 'من' : 'From'}{' '}
-                    <span className="text-[#f3f6ff]">
-                      {group.owner?.displayName ?? (uiLang === 'ar' ? 'مستخدم محذوف' : 'Removed user')}
-                    </span>
-                  </p>
-
-                  {group.rows.map((row) => {
-                    const isLanguage = row.kind === 'language';
-                    const isModule = row.kind === 'module';
-                    const isChallenge = row.kind === 'concept' && row.entry.item.type === 'challenge';
-                    const key = `${group.grantId}-${row.kind}-${
-                      isLanguage ? row.entry.languageSlug : (row.entry.item as { id: string }).id
-                    }`;
-
-                    return (
-                      <EnhancedCard key={key} padding="none" hoverable className="overflow-hidden group">
-                        <div className="flex items-center gap-4 px-5 py-4">
-                          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border border-[#60a5fa]/20 bg-[#60a5fa]/10">
-                            {isLanguage ? (
-                              <Code size={16} className="text-[#60a5fa]" />
-                            ) : isModule ? (
-                              <Layers size={16} className="text-[#60a5fa]" />
-                            ) : isChallenge ? (
-                              <Trophy size={16} className="text-[#60a5fa]" />
-                            ) : (
-                              <BookOpen size={16} className="text-[#60a5fa]" />
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <h3 className="truncate text-sm font-bold text-[#f3f6ff]">
-                              {titleOf(row) || t('studio.untitled')}
-                            </h3>
-                            <p className="mt-0.5 truncate text-xs text-[#8592ad]" dir="ltr">
-                              {row.entry.languageSlug}
-                              {row.entry.moduleSlug ? ` · ${row.entry.moduleSlug}` : ''}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-shrink-0 items-center gap-2" dir="ltr">
-                            <StatusBadge status={statusOf(row.entry.item)} />
-                            <button
-                              onClick={() => toggleSharedRowPublish(row)}
-                              title={
-                                statusOf(row.entry.item) === 'published'
-                                  ? t('studio.unpublish')
-                                  : t('studio.publish')
-                              }
-                              className="flex h-7 w-7 items-center justify-center rounded-md text-[#8592ad] transition-all hover:bg-[#00a859]/10 hover:text-[#00a859]"
-                            >
-                              {statusOf(row.entry.item) === 'published' ? (
-                                <EyeOff size={13} />
-                              ) : (
-                                <Eye size={13} />
-                              )}
-                            </button>
-                            <button
-                              onClick={() => editSharedRow(row)}
-                              title={t('studio.edit')}
-                              className="flex h-7 w-7 items-center justify-center rounded-md text-[#8592ad] transition-all hover:bg-[#60a5fa]/10 hover:text-[#60a5fa]"
-                            >
-                              <Edit3 size={13} />
-                            </button>
-                            <button
-                              onClick={() => deleteSharedRow(row)}
-                              title={t('studio.delete')}
-                              className="flex h-7 w-7 items-center justify-center rounded-md text-[#8592ad] transition-all hover:bg-red-500/10 hover:text-red-400"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      </EnhancedCard>
-                    );
-                  })}
-                </div>
+    <Dialog label={t('Where does the new concept go?', 'أين يوضع المفهوم الجديد؟')} onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (picked) navigate(`/creators/programming/new-concept/${slug}/${picked.slug}`);
+        }}
+        className="space-y-5"
+      >
+        <div>
+          <h2 className="text-lg font-semibold text-[#f3f6ff]">{t('Where does it go?', 'أين يوضع؟')}</h2>
+          <p className="mt-1 text-sm text-[#9aa5bf]">
+            {t('A lesson or challenge sits in a module, and runs in that module’s language.', 'يوضع الدرس أو التحدي في وحدة، ويعمل بلغتها البرمجية.')}
+          </p>
+        </div>
+        <label className="block space-y-1.5">
+          <span className="text-[13px] font-semibold text-[#b4bcd0]">{t('Language', 'لغة البرمجة')}</span>
+          <select data-autofocus value={slug} onChange={(e) => setSlug(e.target.value)} className={`${controlCls} w-full px-3`}>
+            {languages.map(({ language }) => (
+              <option key={language.slug} value={language.slug}>
+                {language.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {chosen && chosen.modules.length > 0 ? (
+          <label className="block space-y-1.5">
+            <span className="text-[13px] font-semibold text-[#b4bcd0]">{t('Module', 'الوحدة')}</span>
+            <select value={picked?.slug ?? ''} onChange={(e) => setModuleSlug(e.target.value)} className={`${controlCls} w-full px-3`}>
+              {chosen.modules.map((m) => (
+                <option key={m.id} value={m.slug}>
+                  {pickText(m.title, lang) || t('Untitled module', 'وحدة بلا عنوان')}
+                </option>
               ))}
-          </div>
+            </select>
+          </label>
+        ) : (
+          <p className="rounded-xl border border-[#263248] bg-[#0b1019] px-4 py-3 text-sm text-[#d2d7e3]">
+            {t('This language has no modules yet. Add one first.', 'لا وحدات في هذه اللغة بعد. أضف وحدة أولًا.')}
+          </p>
         )}
+        <div className="flex flex-wrap gap-2.5">
+          {picked ? (
+            <button type="submit" className={btnPrimary}>
+              {t('Start writing', 'ابدأ الكتابة')}
+            </button>
+          ) : (
+            <Link to={`/creators/programming/new-module/${slug}`} className={btnPrimary}>
+              {t('Add a module', 'أضف وحدة')}
+            </Link>
+          )}
+          {picked && (
+            <Link to={`/creators/programming/new-module/${slug}`} className={btnSecond}>
+              {t('A new module instead', 'في وحدة جديدة')}
+            </Link>
+          )}
+          <button type="button" onClick={onClose} className={btnQuiet}>
+            {t('Cancel', 'إلغاء')}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+};
 
-        {/* ── Admin: every published programming item (any author) ── */}
-        {isAdmin && publishedRows.length > 0 && (
-          <div className="space-y-3 pt-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck size={14} className="text-[#f3a43a]" />
-              <h2 className="text-sm font-bold text-[#8592ad] uppercase tracking-wider">
-                {uiLang === 'ar'
-                  ? 'المحتوى البرمجي المنشور وقيد المراجعة'
-                  : 'Published & in-review programming content'}{' '}
-                ({publishedRows.length})
-              </h2>
-            </div>
-            <p className="text-xs text-[#8592ad] -mt-1">
-              {uiLang === 'ar'
-                ? 'كل ما هو منشور على المنصة وكل ما أُرسل للمراجعة، بما في ذلك محتواك. يمكنك تعديل أي منه وتبقى ملكية المؤلف كما هي. المسودات تبقى خاصة بمؤلفها.'
-                : 'Everything live on the platform plus everything submitted for review, your own content included. You can edit any of it; the original author is kept. Drafts stay private to their author.'}
-            </p>
+/** Programming content, laid out as learners meet it: language, module, concept. */
+const ProgrammingCreator: React.FC = () => {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { lang } = useLang();
+  const { user } = useAuth();
+  const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
+  const canWrite = hasPerm(user, 'programming');
+  const canLanguages = hasPerm(user, 'programming-languages');
+  const isAdmin = user?.role === 'admin';
+  const [, redraw] = useState(0);
+  const changed = () => redraw((n) => n + 1);
+  const [coverOf, setCoverOf] = useState<string | null>(null);
 
-            {publishedRows.map((row) => {
-              const { entry } = row;
-              const isLanguage = row.kind === 'language';
-              const isModule = row.kind === 'module';
-              const isChallenge = row.kind === 'concept' && row.entry.item.type === 'challenge';
-              const mine = entry.ownerId === user?._id;
+  const patches = getCreatorProgrammingPatches();
+  const patchOf = (slug: string) => patches.find((p) => p.languageSlug === slug);
 
-              return (
-                <EnhancedCard
-                  key={`${entry.ownerId}-${row.kind}-${
-                    isLanguage ? entry.languageSlug : (entry.item as { id: string }).id
-                  }`}
-                  padding="none"
-                  hoverable
-                  className="overflow-hidden group"
-                >
-                  <div className="flex items-center gap-4 px-5 py-4">
-                    <div
-                      className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        mine
-                          ? 'bg-[#00a859]/10 border border-[#00a859]/20'
-                          : 'bg-[#f3a43a]/10 border border-[#f3a43a]/20'
-                      }`}
-                    >
-                      {(() => {
-                        const tint = mine ? 'text-[#00a859]' : 'text-[#f3a43a]';
-                        if (isLanguage) return <Code size={16} className={tint} />;
-                        if (isModule) return <Layers size={16} className={tint} />;
-                        if (isChallenge) return <Trophy size={16} className={tint} />;
-                        return <BookOpen size={16} className={tint} />;
-                      })()}
-                    </div>
+  const everyone = useRemote<AdminProgrammingPatch[]>(isAdmin ? fetchAllModeratableProgrammingForAdmin : null, []);
+  const shared = useRemote(loadShares<ProgrammingPatch>(BUCKET), []);
 
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-sm font-bold text-[#f3f6ff] truncate">
-                        {titleOf(row) || t('studio.untitled')}
-                      </h3>
-                      <p className="text-xs text-[#8592ad] truncate mt-0.5" dir="ltr">
-                        {entry.languageSlug}
-                        {entry.moduleSlug ? ` · ${entry.moduleSlug}` : ''}
-                        {' · '}
-                        {isLanguage
-                          ? uiLang === 'ar'
-                            ? 'لغة'
-                            : 'Language'
-                          : isModule
-                            ? uiLang === 'ar'
-                              ? 'وحدة'
-                              : 'Module'
-                            : isChallenge
-                              ? uiLang === 'ar'
-                                ? 'تحدٍّ'
-                                : 'Challenge'
-                              : uiLang === 'ar'
-                                ? 'درس'
-                                : 'Lesson'}
-                      </p>
-                    </div>
+  /* The catalog, plus my own languages that are not published yet. An admin's
+     includes the built-in ones they have hidden, so one can be brought back. */
+  const catalog = isAdmin ? getAllProgrammingLanguagesForAdmin() : getProgrammingLanguages();
+  const listed = new Set(catalog.map((l) => l.slug));
+  const languages: ProgrammingLanguage[] = [
+    ...catalog,
+    ...getCreatorLanguages()
+      .filter((def) => !listed.has(def.slug))
+      .map((def) => ({
+        id: def.slug,
+        slug: def.slug,
+        name: def.name,
+        color: def.color || type.color,
+        available: true,
+        description: def.description ?? { en: '', ar: '' },
+        coverSvg: patchOf(def.slug)?.languageCoverSvg,
+        modules: [],
+      })),
+  ];
+  const languageOf = (slug: string): ProgrammingLanguage =>
+    languages.find((l) => l.slug === slug) ?? {
+      id: slug,
+      slug,
+      name: slug,
+      color: type.color,
+      available: true,
+      description: { en: '', ar: '' },
+      modules: [],
+    };
 
-                    <div className="flex items-center gap-2 flex-shrink-0" dir="ltr">
-                      <span className="hidden md:flex text-[10px] font-medium text-[#7c8aa6] items-center gap-1">
-                        <User size={10} />{' '}
-                        {ownerLabel(entry.ownerId, entry.ownerName, user?._id, uiLang)}
-                      </span>
-                      <StatusBadge status={statusOf(entry.item)} />
+  /** A language's modules as the Studio shows them: what learners see, and my
+   *  own drafts, which the catalog keeps back. */
+  const modulesOf = (language: ProgrammingLanguage): StudioModule[] => {
+    const seen = new Set(language.modules.map((m) => m.id));
+    const drafts = (patchOf(language.slug)?.newModules ?? []).filter((m) => !seen.has(m.id));
+    return [...language.modules, ...drafts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  };
 
-                      <button
-                        onClick={() => {
-                          if (row.kind === 'language') editForeignLanguage(row.entry);
-                          else if (row.kind === 'module')
-                            editModule(row.entry.languageSlug, row.entry.item);
-                          else
-                            editConcept(
-                              row.entry.languageSlug,
-                              row.entry.moduleSlug!,
-                              row.entry.item
-                            );
-                        }}
-                        title={
-                          mine ? t('studio.edit') : uiLang === 'ar' ? 'تعديل (مشرف)' : 'Edit as admin'
-                        }
-                        className={`w-7 h-7 touch:w-11 touch:h-11 flex items-center justify-center rounded-md text-[#8592ad] transition-all ${
-                          mine
-                            ? 'hover:text-[#60a5fa] hover:bg-[#60a5fa]/10'
-                            : 'hover:text-[#f3a43a] hover:bg-[#f3a43a]/10'
-                        }`}
-                      >
-                        <Edit3 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </EnhancedCard>
-              );
-            })}
-          </div>
+  const conceptName = (c: { title: { en: string; ar: string } }) => pickText(c.title, lang) || t('Untitled concept', 'مفهوم بلا عنوان');
+  const moduleName = (m: { title: { en: string; ar: string } }) => pickText(m.title, lang) || t('Untitled module', 'وحدة بلا عنوان');
+  const kindOf = (c: ProgrammingConcept) => {
+    if (c.type !== 'challenge') return t('Lesson', 'درس');
+    const tests = c.testCases?.length ?? 0;
+    return tests ? t(`Challenge, ${count(tests, 'test', 'en')}`, `تحدٍّ، ${count(tests, 'test', 'ar')}`) : t('Challenge', 'تحدٍّ');
+  };
+  const by = (text: string, who: string | null) =>
+    who === null ? t(`${text}, by you`, `${text}، بقلمك`) : t(`${text}, by ${who}`, `${text}، بقلم ${who}`);
+
+  /* ── Opening something that is not in my own patches ── */
+  const stash = (entry: AdminProgrammingStash) => stashSet(ADMIN_PROGRAMMING_STASH, JSON.stringify(entry));
+  const tail = (how: string, publish: boolean) => `?${how}=1${publish ? '&publish=1' : ''}`;
+  const openConcept = (owner: Owner, languageSlug: string, moduleSlug: string, item: CreatorProgrammingConcept, publish = false) => {
+    stash({ kind: 'concept', ownerId: owner.id, ownerName: owner.name, languageSlug, moduleSlug, item });
+    navigate(`/creators/programming/${languageSlug}/${moduleSlug}/${item.slug}${tail(owner.how, publish)}`);
+  };
+  const openModule = (owner: Owner, languageSlug: string, item: StudioModule, publish = false) => {
+    stash({ kind: 'module', ownerId: owner.id, ownerName: owner.name, languageSlug, item });
+    navigate(`/creators/programming/edit-module/${languageSlug}/${item.id}${tail(owner.how, publish)}`);
+  };
+  const openLanguage = (owner: Owner, item: CreatorProgrammingLanguage, publish = false) => {
+    stash({ kind: 'language', ownerId: owner.id, ownerName: owner.name, languageSlug: item.slug, item });
+    navigate(`/creators/programming/edit-language/${item.slug}${tail(owner.how, publish)}`);
+  };
+
+  /* ── A language's own menu ── */
+  const languageActions = (language: ProgrammingLanguage): MenuAction[] => {
+    const { slug, name } = language;
+    const own = patchOf(slug)?.newLanguage;
+    const builtin = isBuiltinLanguage(slug);
+    const actions: MenuAction[] = [];
+
+    if (builtin && isAdmin) {
+      /* Someone may have edited this built-in already. Theirs is the copy in
+         force, so that is the one to change, not a second one beside it. */
+      const theirs = everyone.data.find((p) => p.languageSlug === slug && p.newLanguage && p._ownerId !== user?._id);
+      const hidden = isBuiltinLanguageHidden(slug);
+      actions.push({
+        id: 'edit',
+        label: t('Edit language', 'تعديل اللغة'),
+        icon: Pencil,
+        run: () =>
+          !own && theirs?.newLanguage
+            ? openLanguage({ id: theirs._ownerId, name: theirs._ownerName, how: 'admin' }, theirs.newLanguage)
+            : navigate(`/creators/programming/edit-language/${slug}?builtin=1`),
+      });
+      actions.push({
+        id: 'visibility',
+        label: hidden ? t('Show to learners', 'إظهارها للمتعلمين') : t('Hide from learners', 'إخفاؤها عن المتعلمين'),
+        icon: hidden ? Eye : EyeOff,
+        run: async () => {
+          if (
+            !hidden &&
+            !(await confirmDialog({
+              title: t(`Hide ${name}?`, `إخفاء ${name}؟`),
+              message: t(
+                "It disappears from every learner's catalog right away. Its content is untouched, and you can bring it back from here.",
+                'ستختفي هذه اللغة عن كل المتعلمين فورًا. يبقى محتواها كما هو، ويمكنك إعادتها من هنا.'
+              ),
+              confirmLabel: t('Hide', 'إخفاء'),
+              cancelLabel: t('Cancel', 'إلغاء'),
+            }))
+          )
+            return;
+          setBuiltinLanguageHidden(slug, !hidden);
+          changed();
+        },
+      });
+    } else if (own && canLanguages) {
+      const status = statusOf(own);
+      const to = `/creators/programming/edit-language/${slug}`;
+      actions.push({ id: 'edit', label: t('Edit language', 'تعديل اللغة'), icon: Pencil, run: () => navigate(to) });
+      actions.push(
+        publishAction(status, lang, async () => {
+          const done = await switchPublished({
+            title: name,
+            status,
+            checks: checksOfLanguage(own, lang),
+            save: (next) => saveProgrammingLanguage(withStatus(own, next)),
+            openEditor: () => navigate(`${to}?publish=1`),
+            lang,
+          });
+          if (done) changed();
+        })
+      );
+    }
+    if (canWrite || canLanguages) {
+      actions.push({ id: 'cover', label: t('Cover image', 'صورة الغلاف'), icon: Image, run: () => setCoverOf(slug) });
+    }
+    if (own && !builtin && canLanguages) {
+      actions.push(
+        deleteAction(
+          lang,
+          async () => {
+            const ok = await confirmDelete({
+              title: t(`Delete ${name}?`, `حذف ${name}؟`),
+              message: t(
+                'This language and ALL of its modules and concepts will be permanently removed.',
+                'ستُحذف هذه اللغة وكل وحداتها ومفاهيمها نهائيًا.'
+              ),
+              lang,
+            });
+            if (!ok) return;
+            deleteProgrammingLanguage(slug);
+            changed();
+          },
+          t('Delete language', 'حذف اللغة')
+        )
+      );
+    }
+    return actions;
+  };
+
+  const languageBar = (language: ProgrammingLanguage, shown: { modules: number; concepts: number }) => {
+    const own = patchOf(language.slug)?.newLanguage;
+    const hidden = isAdmin && isBuiltinLanguage(language.slug) && isBuiltinLanguageHidden(language.slug);
+    return (
+      <LanguageBar
+        language={language}
+        meta={`${count(shown.modules, 'module', lang)}${t(', ', '، ')}${count(shown.concepts, 'concept', lang)}`}
+        status={own && !isBuiltinLanguage(language.slug) ? <StatusBadge status={statusOf(own)} /> : undefined}
+        note={hidden ? t('Hidden from learners', 'مخفية عن المتعلمين') : undefined}
+        addTo={language.available && canWrite ? `/creators/programming/new-module/${language.slug}` : undefined}
+        actions={languageActions(language)}
+      />
+    );
+  };
+
+  /* ── Mine ── */
+  const ownConceptRow = (languageSlug: string, moduleSlug: string, concept: CreatorProgrammingConcept): ListRow => {
+    const status = statusOf(concept);
+    const to = `/creators/programming/${languageSlug}/${moduleSlug}/${concept.slug}`;
+    const original = programmingLanguages.some((l) => l.modules.some((m) => m.concepts.some((c) => c.id === concept.id)));
+    return {
+      key: concept.id,
+      title: conceptName(concept),
+      subtitle: kindOf(concept),
+      words: `${concept.title.en} ${concept.title.ar} ${languageSlug}`,
+      icon: concept.type === 'challenge' ? Trophy : BookOpen,
+      updatedAt: concept.updatedAt,
+      status,
+      to,
+      actions: [
+        publishAction(status, lang, async () => {
+          const done = await switchPublished({
+            title: conceptName(concept),
+            original,
+            status,
+            checks: checksOfConcept(concept, languageSlug, lang),
+            save: (next) => saveProgrammingConcept(languageSlug, moduleSlug, withStatus(concept, next)),
+            openEditor: () => navigate(`${to}?publish=1`),
+            lang,
+          });
+          if (done) changed();
+        }),
+        deleteAction(lang, async () => {
+          const ok = await confirmDelete({
+            title: t(`Delete "${conceptName(concept)}"?`, `حذف «${conceptName(concept)}»؟`),
+            message: original
+              ? t(
+                  'Your edited copy is removed for good, and the built-in one comes back in its place.',
+                  'ستُحذف نسختك المعدّلة نهائيًا، ويعود الأصل المدمج مكانها.'
+                )
+              : t('It will be permanently removed.', 'سيُحذف نهائيًا.'),
+            lang,
+          });
+          if (!ok) return;
+          deleteProgrammingConcept(languageSlug, moduleSlug, concept.id);
+          changed();
+        }),
+      ],
+    };
+  };
+
+  const ownModuleActions = (language: ProgrammingLanguage, mod: StudioModule, concepts: CreatorProgrammingConcept[]): MenuAction[] => {
+    const status = statusOf(mod);
+    const to = `/creators/programming/edit-module/${language.slug}/${mod.id}`;
+    const original = programmingLanguages.some((l) => l.modules.some((m) => m.id === mod.id));
+    return [
+      publishAction(status, lang, async () => {
+        const done = await switchPublished({
+          title: moduleName(mod),
+          original,
+          status,
+          checks: checksOfProgrammingModule(mod, lang),
+          save: (next) => saveProgrammingModule(language.slug, withStatus(mod, next)),
+          openEditor: () => navigate(`${to}?publish=1`),
+          lang,
+        });
+        if (done) changed();
+      }),
+      deleteAction(
+        lang,
+        async () => {
+          const ok = await confirmDelete({
+            title: t(`Delete the module "${moduleName(mod)}"?`, `حذف وحدة «${moduleName(mod)}»؟`),
+            message: original
+              ? t(
+                  'Your edited copy is removed for good, and the built-in module comes back. Your concepts in it stay.',
+                  'ستُحذف نسختك المعدّلة نهائيًا، وتعود الوحدة المدمجة. تبقى مفاهيمك فيها كما هي.'
+                )
+              : concepts.length
+                ? t(
+                    `The module and your ${count(concepts.length, 'concept', 'en')} in it will be permanently removed.`,
+                    `ستُحذف الوحدة نهائيًا مع ما كتبته فيها (${count(concepts.length, 'concept', 'ar')}).`
+                  )
+                : t('It will be permanently removed.', 'ستُحذف نهائيًا.'),
+            lang,
+          });
+          if (!ok) return;
+          if (!original) for (const c of concepts) deleteProgrammingConcept(language.slug, mod.slug, c.id);
+          deleteProgrammingModule(language.slug, mod.id);
+          changed();
+        },
+        t('Delete module', 'حذف الوحدة')
+      ),
+    ];
+  };
+
+  const mineGroups: ListGroup[] = [];
+  const inOrder = [...patches].sort(
+    (a, b) => languages.findIndex((l) => l.slug === a.languageSlug) - languages.findIndex((l) => l.slug === b.languageSlug)
+  );
+  for (const patch of inOrder) {
+    const language = languageOf(patch.languageSlug);
+    const concepts = Object.entries(patch.newConcepts ?? {}).filter(([, list]) => list.length > 0);
+    const ownIds = new Set(patch.newModules.map((m) => m.id));
+    const groups: ListGroup[] = [];
+    const seen = new Set<string>();
+    for (const mod of modulesOf(language)) {
+      const mineIn = patch.newConcepts[mod.slug] ?? [];
+      if (!ownIds.has(mod.id) && !mineIn.length) continue;
+      seen.add(mod.slug);
+      const own = patch.newModules.find((m) => m.id === mod.id) as StudioModule | undefined;
+      groups.push({
+        key: `${patch.languageSlug}/${mod.id}`,
+        parent: language.name,
+        name: moduleName(own ?? mod),
+        meta: count(mineIn.length, 'concept', lang),
+        status: own ? statusOf(own) : undefined,
+        edit: own ? { label: t('Edit module', 'تعديل الوحدة'), to: `/creators/programming/edit-module/${patch.languageSlug}/${mod.id}` } : undefined,
+        actions: own ? ownModuleActions(language, own, mineIn) : undefined,
+        rows: mineIn
+          .slice()
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          .map((c) => ownConceptRow(patch.languageSlug, mod.slug, c)),
+        add: canWrite
+          ? {
+              label: t(`Add a concept to ${moduleName(own ?? mod)}`, `أضف مفهومًا إلى ${moduleName(own ?? mod)}`),
+              to: `/creators/programming/new-concept/${patch.languageSlug}/${mod.slug}`,
+            }
+          : undefined,
+      });
+    }
+    /* Concepts whose module has been deleted. Learners can't reach them, and
+       this is the only place left to open or remove them. */
+    for (const [slug, list] of concepts) {
+      if (seen.has(slug)) continue;
+      groups.push({
+        key: `${patch.languageSlug}/lost/${slug}`,
+        parent: language.name,
+        name: slug,
+        meta: t('This module is gone, so learners cannot see these', 'حُذفت هذه الوحدة، فلا يرى المتعلمون ما فيها'),
+        rows: list.map((c) => ownConceptRow(patch.languageSlug, slug, c)),
+      });
+    }
+    const definesLanguage = !!patch.newLanguage && !isBuiltinLanguage(patch.languageSlug);
+    if (!groups.length && definesLanguage) {
+      groups.push({ key: `${patch.languageSlug}/none`, rows: [], emptyText: t('No modules in this language yet.', 'لا وحدات في هذه اللغة بعد.') });
+    }
+    if (!groups.length) continue;
+    groups[0].before = languageBar(language, {
+      modules: patch.newModules.length,
+      concepts: concepts.reduce((n, [, list]) => n + list.length, 0),
+    });
+    mineGroups.push(...groups);
+  }
+
+  /* ── Rows from someone else's patch ── */
+  const theirRows = (
+    owner: Owner,
+    who: string | null,
+    languageSlug: string,
+    moduleSlug: string,
+    list: CreatorProgrammingConcept[],
+    reload: () => void
+  ): ListRow[] =>
+    list.map((concept) => {
+      const status = statusOf(concept);
+      const mine = who === null;
+      const open = (publish = false) =>
+        mine
+          ? navigate(`/creators/programming/${languageSlug}/${moduleSlug}/${concept.slug}${publish ? '?publish=1' : ''}`)
+          : openConcept(owner, languageSlug, moduleSlug, concept, publish);
+      const save = (next: Parameters<typeof withStatus>[1]) => {
+        const item = withStatus(concept, next);
+        if (mine) return saveProgrammingConcept(languageSlug, moduleSlug, item);
+        const args = { ownerId: owner.id, languageSlug, kind: 'concept' as const, moduleSlug, item };
+        return owner.how === 'shared' ? saveSharedProgramming(args) : saveProgrammingAsAdmin(args);
+      };
+      const publish = publishAction(status, lang, async () => {
+        const common = { title: conceptName(concept), status, checks: checksOfConcept(concept, languageSlug, lang), save, openEditor: () => open(true), lang };
+        const done =
+          owner.how === 'shared' ? await switchPublished(common) : await switchAnyone({ ...common, mine, author: owner.name });
+        if (!done) return;
+        changed();
+        reload();
+      });
+      return {
+        key: `${owner.id}-${concept.id}`,
+        title: conceptName(concept),
+        subtitle: owner.how === 'shared' ? kindOf(concept) : by(kindOf(concept), who),
+        words: `${concept.title.en} ${concept.title.ar} ${languageSlug}`,
+        icon: concept.type === 'challenge' ? Trophy : BookOpen,
+        updatedAt: concept.updatedAt,
+        status,
+        open: () => open(),
+        actions:
+          owner.how === 'shared'
+            ? [
+                publish,
+                deleteAction(lang, async () => {
+                  const ok = await confirmDelete({
+                    title: t(`Delete "${conceptName(concept)}"?`, `حذف «${conceptName(concept)}»؟`),
+                    message: t(`It will be permanently removed from ${owner.name}'s content.`, `سيُحذف نهائيًا من محتوى ${owner.name}.`),
+                    lang,
+                  });
+                  if (!ok) return;
+                  try {
+                    await deleteSharedProgramming({ ownerId: owner.id, languageSlug, kind: 'concept', moduleSlug, itemId: concept.id });
+                    reload();
+                  } catch (err) {
+                    await sayFailed(err, lang);
+                  }
+                }),
+              ]
+            : [publish],
+      };
+    });
+
+  const theirModuleActions = (owner: Owner, mine: boolean, languageSlug: string, mod: StudioModule, reload: () => void): MenuAction[] => {
+    const status = statusOf(mod);
+    const publish = publishAction(status, lang, async () => {
+      const common = {
+        title: moduleName(mod),
+        status,
+        checks: checksOfProgrammingModule(mod, lang),
+        save: (next: Parameters<typeof withStatus>[1]) => {
+          const item = withStatus(mod, next);
+          if (mine) return saveProgrammingModule(languageSlug, item);
+          const args = { ownerId: owner.id, languageSlug, kind: 'module' as const, item };
+          return owner.how === 'shared' ? saveSharedProgramming(args) : saveProgrammingAsAdmin(args);
+        },
+        openEditor: () =>
+          mine ? navigate(`/creators/programming/edit-module/${languageSlug}/${mod.id}?publish=1`) : openModule(owner, languageSlug, mod, true),
+        lang,
+      };
+      const done = owner.how === 'shared' ? await switchPublished(common) : await switchAnyone({ ...common, mine, author: owner.name });
+      if (!done) return;
+      changed();
+      reload();
+    });
+    if (owner.how !== 'shared') return [publish];
+    return [
+      publish,
+      deleteAction(
+        lang,
+        async () => {
+          const ok = await confirmDelete({
+            title: t(`Delete the module "${moduleName(mod)}"?`, `حذف وحدة «${moduleName(mod)}»؟`),
+            message: t(
+              `The module and all of its concepts will be permanently removed from ${owner.name}'s content.`,
+              `ستُحذف الوحدة وكل مفاهيمها نهائيًا من محتوى ${owner.name}.`
+            ),
+            lang,
+          });
+          if (!ok) return;
+          try {
+            await deleteSharedProgramming({ ownerId: owner.id, languageSlug, kind: 'module', itemId: mod.id });
+            reload();
+          } catch (err) {
+            await sayFailed(err, lang);
+          }
+        },
+        t('Delete module', 'حذف الوحدة')
+      ),
+    ];
+  };
+
+  const languageRow = (owner: Owner, mine: boolean, def: CreatorProgrammingLanguage, reload: () => void): ListRow => {
+    const status = statusOf(def);
+    const open = (publish = false) =>
+      mine ? navigate(`/creators/programming/edit-language/${def.slug}${isBuiltinLanguage(def.slug) ? '?builtin=1' : publish ? '?publish=1' : ''}`) : openLanguage(owner, def, publish);
+    const actions: MenuAction[] = [];
+    // A built-in language has no draft of its own: it is shown or hidden.
+    if (!isBuiltinLanguage(def.slug)) {
+      actions.push(
+        publishAction(status, lang, async () => {
+          const common = {
+            title: def.name,
+            status,
+            checks: checksOfLanguage(def, lang),
+            save: (next: Parameters<typeof withStatus>[1]) => {
+              const item = withStatus(def, next);
+              if (mine) return saveProgrammingLanguage(item);
+              const args = { ownerId: owner.id, languageSlug: def.slug, kind: 'language' as const, item };
+              return owner.how === 'shared' ? saveSharedProgramming(args) : saveProgrammingAsAdmin(args);
+            },
+            openEditor: () => open(true),
+            lang,
+          };
+          const done = owner.how === 'shared' ? await switchPublished(common) : await switchAnyone({ ...common, mine, author: owner.name });
+          if (!done) return;
+          changed();
+          reload();
+        })
+      );
+    }
+    if (owner.how === 'shared') {
+      actions.push(
+        deleteAction(
+          lang,
+          async () => {
+            const ok = await confirmDelete({
+              title: t(`Delete ${def.name}?`, `حذف ${def.name}؟`),
+              message: t(
+                `This language and ALL of its modules and concepts will be permanently removed from ${owner.name}'s content.`,
+                `ستُحذف هذه اللغة وكل وحداتها ومفاهيمها نهائيًا من محتوى ${owner.name}.`
+              ),
+              lang,
+            });
+            if (!ok) return;
+            try {
+              await deleteSharedProgramming({ ownerId: owner.id, languageSlug: def.slug, kind: 'language' });
+              reload();
+            } catch (err) {
+              await sayFailed(err, lang);
+            }
+          },
+          t('Delete language', 'حذف اللغة')
+        )
+      );
+    }
+    return {
+      key: `${owner.id}-language-${def.slug}`,
+      title: def.name,
+      subtitle: owner.how === 'shared' ? t('Language', 'لغة برمجة') : by(t('Language', 'لغة برمجة'), mine ? null : owner.name),
+      icon: Code,
+      color: def.color,
+      updatedAt: def.updatedAt,
+      status,
+      open: () => open(),
+      actions,
+    };
+  };
+
+  /** A module's name when only its address is at hand. */
+  const moduleBySlug = (languageSlug: string, slug: string) => modulesOf(languageOf(languageSlug)).find((m) => m.slug === slug);
+
+  /* ── Shared with me ── */
+  const sharedGroups: ListGroup[] = shared.data.flatMap((share) => {
+    const who = ownerName(share.owner, lang);
+    const owner: Owner = { id: share.owner?.id ?? '', name: who, how: 'shared' };
+    const groups: ListGroup[] = [];
+    const definitions = share.items.filter((p) => p.newLanguage).map((p) => languageRow(owner, false, p.newLanguage!, shared.reload));
+    if (definitions.length) groups.push({ key: `${share.grantId}-languages`, name: t('Languages', 'لغات البرمجة'), rows: definitions });
+    for (const patch of share.items) {
+      const parent = patch.newLanguage?.name ?? languageOf(patch.languageSlug).name;
+      const slugs = new Set([...(patch.newModules ?? []).map((m) => m.slug), ...Object.keys(patch.newConcepts ?? {})]);
+      for (const slug of slugs) {
+        const mod = (patch.newModules ?? []).find((m) => m.slug === slug) as StudioModule | undefined;
+        const list = patch.newConcepts?.[slug] ?? [];
+        if (!mod && !list.length) continue;
+        const known = mod ?? moduleBySlug(patch.languageSlug, slug);
+        groups.push({
+          key: `${share.grantId}-${patch.languageSlug}-${slug}`,
+          parent,
+          name: known ? moduleName(known) : slug,
+          meta: count(list.length, 'concept', lang),
+          status: mod ? statusOf(mod) : undefined,
+          edit: mod ? { label: t('Edit module', 'تعديل الوحدة'), open: () => openModule(owner, patch.languageSlug, mod) } : undefined,
+          actions: mod ? theirModuleActions(owner, false, patch.languageSlug, mod, shared.reload) : undefined,
+          rows: theirRows(owner, who, patch.languageSlug, slug, list, shared.reload),
+          emptyText: t('No concepts in this module yet.', 'لا مفاهيم في هذه الوحدة بعد.'),
+        });
+      }
+    }
+    if (!groups.length) groups.push({ key: `${share.grantId}-none`, rows: [], emptyText: t('Nothing in it yet.', 'لا يوجد شيء فيها بعد.') });
+    groups[0].before = (
+      <div className="flex min-h-[44px] flex-wrap items-center gap-3 border-b border-[#1f2a3e] pb-1.5">
+        <span className="text-[15px] font-semibold text-[#f3f6ff]">{t(`From ${who}`, `من ${who}`)}</span>
+        {share.owner?.username && (
+          <span dir="ltr" className="text-[13px] text-[#9aa5bf]">
+            @{share.owner.username}
+          </span>
         )}
+        <span className="ms-auto">
+          <MoreMenu
+            of={who}
+            actions={[
+              leaveAction(lang, async () => {
+                if (await leaveShare(share, BUCKET_LABEL[BUCKET][lang], lang)) shared.reload();
+              }),
+            ]}
+          />
+        </span>
       </div>
-    </CreatorLayout>
+    );
+    return groups;
+  });
+
+  /* ── Everyone (admins) ── */
+  const everyoneGroups = useMemo<ListGroup[]>(() => {
+    const groups: ListGroup[] = [];
+    const ownerIn = (patch: AdminProgrammingPatch): Owner => ({ id: patch._ownerId, name: patch._ownerName, how: 'admin' });
+    const isMe = (patch: AdminProgrammingPatch) => patch._ownerId === user?._id;
+    const definitions = everyone.data
+      .filter((p) => p.newLanguage)
+      .map((p) => languageRow(ownerIn(p), isMe(p), p.newLanguage!, everyone.reload))
+      .sort(pendingFirst);
+    if (definitions.length) groups.push({ key: 'languages', name: t('Languages', 'لغات البرمجة'), rows: definitions });
+
+    const bySlug = new Map<string, { languageSlug: string; slug: string; rows: ListRow[]; mod?: { patch: AdminProgrammingPatch; item: StudioModule } }>();
+    const at = (languageSlug: string, slug: string) => {
+      const key = `${languageSlug}/${slug}`;
+      if (!bySlug.has(key)) bySlug.set(key, { languageSlug, slug, rows: [] });
+      return bySlug.get(key)!;
+    };
+    for (const patch of everyone.data) {
+      for (const mod of patch.newModules ?? []) at(patch.languageSlug, mod.slug).mod = { patch, item: mod as StudioModule };
+      for (const [slug, list] of Object.entries(patch.newConcepts ?? {})) {
+        at(patch.languageSlug, slug).rows.push(
+          ...theirRows(ownerIn(patch), isMe(patch) ? null : patch._ownerName, patch.languageSlug, slug, list, everyone.reload)
+        );
+      }
+    }
+    const waits = (g: ListGroup) => g.status === 'in_review' || g.rows.some((r) => r.status === 'in_review');
+    const modules: ListGroup[] = [...bySlug.values()].map(({ languageSlug, slug, rows, mod }) => {
+      const known = mod?.item ?? moduleBySlug(languageSlug, slug);
+      const mine = !!mod && isMe(mod.patch);
+      return {
+        key: `${languageSlug}/${slug}`,
+        parent: languageOf(languageSlug).name,
+        name: known ? moduleName(known) : slug,
+        meta: mod ? by(count(rows.length, 'concept', lang), mine ? null : mod.patch._ownerName) : count(rows.length, 'concept', lang),
+        status: mod ? statusOf(mod.item) : undefined,
+        edit: mod
+          ? mine
+            ? { label: t('Edit module', 'تعديل الوحدة'), to: `/creators/programming/edit-module/${languageSlug}/${mod.item.id}` }
+            : { label: t('Edit module', 'تعديل الوحدة'), open: () => openModule(ownerIn(mod.patch), languageSlug, mod.item) }
+          : undefined,
+        actions: mod ? theirModuleActions(ownerIn(mod.patch), mine, languageSlug, mod.item, everyone.reload) : undefined,
+        rows: rows.sort(pendingFirst),
+        emptyText: t('None of its concepts are published or in review.', 'لا مفهوم فيها منشور أو قيد المراجعة.'),
+      };
+    });
+    modules.sort((a, b) => Number(waits(b)) - Number(waits(a)) || (a.parent ?? '').localeCompare(b.parent ?? ''));
+    return [...groups, ...modules];
+  }, [everyone.data, lang, user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── Built-in ── */
+  const editedByOthers = new Set(everyone.data.flatMap((p) => Object.values(p.newConcepts ?? {}).flat().map((c) => c.id)));
+  const modulesByOthers = new Map(
+    everyone.data
+      .filter((p) => p._ownerId !== user?._id)
+      .flatMap((p) => (p.newModules ?? []).map((m) => [m.id, { patch: p, item: m as StudioModule }] as const))
+  );
+  const builtinGroups: ListGroup[] = programmingLanguages.flatMap((shipped) => {
+    const language = languageOf(shipped.slug);
+    const patch = patchOf(shipped.slug);
+    const groups: ListGroup[] = shipped.modules.map((mod) => {
+      const own = patch?.newModules.find((m) => m.id === mod.id) as StudioModule | undefined;
+      const theirs = modulesByOthers.get(mod.id);
+      const shown = own ?? theirs?.item ?? mod;
+      const replaced = new Set((patch?.newConcepts[mod.slug] ?? []).map((c) => c.id));
+      return {
+        key: `${shipped.slug}/${mod.id}`,
+        parent: language.name,
+        name: moduleName(shown),
+        edit: isAdmin
+          ? own
+            ? { label: t('Edit module', 'تعديل الوحدة'), to: `/creators/programming/edit-module/${shipped.slug}/${mod.id}` }
+            : theirs
+              ? {
+                  label: t('Edit module', 'تعديل الوحدة'),
+                  open: () => openModule({ id: theirs.patch._ownerId, name: theirs.patch._ownerName, how: 'admin' }, shipped.slug, theirs.item),
+                }
+              : { label: t('Edit module', 'تعديل الوحدة'), to: `/creators/programming/edit-module/${shipped.slug}/${mod.id}?builtin=1` }
+          : undefined,
+        rows: mod.concepts
+          .filter((c) => !replaced.has(c.id) && !editedByOthers.has(c.id))
+          .map((c) => ({
+            key: c.id,
+            title: conceptName(c),
+            subtitle: kindOf(c),
+            icon: c.type === 'challenge' ? Trophy : BookOpen,
+            dateText: t('Built-in', 'مدمج'),
+            status: 'published' as const,
+            to: isAdmin ? `/creators/programming/${shipped.slug}/${mod.slug}/${c.slug}?builtin=1` : undefined,
+          })),
+        add: canWrite
+          ? {
+              label: t(`Add a concept to ${moduleName(shown)}`, `أضف مفهومًا إلى ${moduleName(shown)}`),
+              to: `/creators/programming/new-concept/${shipped.slug}/${mod.slug}`,
+            }
+          : undefined,
+        emptyText: t('Every concept in it has been edited.', 'عُدّلت كل مفاهيمها.'),
+      };
+    });
+    if (!groups.length) {
+      groups.push({ key: `${shipped.slug}/none`, rows: [], emptyText: t('Nothing is built into this language.', 'لا محتوى مدمج في هذه اللغة.') });
+    }
+    groups[0].before = languageBar(language, {
+      modules: shipped.modules.length,
+      concepts: shipped.modules.reduce((n, m) => n + m.concepts.length, 0),
+    });
+    return groups;
+  });
+
+  const scopes: ListScope[] = [
+    {
+      id: 'mine',
+      groups: mineGroups,
+      empty: {
+        title: t("You haven't written any programming content yet", 'لم تكتب محتوى برمجيًا بعد'),
+        text: t(
+          'A concept is a lesson with code to try, or a challenge that is marked on its output. Choose a module for it, or add your own.',
+          'المفهوم درس مع شيفرة للتجربة، أو تحدٍّ يُصحَّح على مخرجاته. اختر له وحدة، أو أضف وحدتك.'
+        ),
+        action: canWrite ? (
+          <button type="button" onClick={() => put(true)} className={btnPrimary}>
+            {t('Write the first one', 'اكتب أول مفهوم')}
+          </button>
+        ) : undefined,
+      },
+    },
+    {
+      id: 'shared',
+      groups: sharedGroups,
+      state: shared.state,
+      retry: shared.reload,
+      note: sharedGroups.length
+        ? t(
+            "You have the owner's rights here: edit, publish and delete. The original author stays on the content.",
+            'لديك هنا صلاحيات المالك: التعديل والنشر والحذف. يبقى اسم المؤلف الأصلي على المحتوى.'
+          )
+        : undefined,
+      empty: { title: t('Nobody has shared their programming content with you yet', 'لم يشارك أحد محتواه البرمجي معك بعد') },
+    },
+    {
+      id: 'builtin',
+      groups: builtinGroups,
+      note: isAdmin
+        ? t(
+            'These came with the Academy. Updating one creates an editable copy that replaces the original for everyone.',
+            'هذا المحتوى جاء مع الأكاديمية. تحديث أي منه ينشئ نسخة قابلة للتعديل تحل محل الأصل للجميع.'
+          )
+        : t(
+            'These came with the Academy. You can add your own modules and concepts beside them.',
+            'هذا المحتوى جاء مع الأكاديمية. يمكنك إضافة وحداتك ومفاهيمك إلى جانبه.'
+          ),
+      empty: { title: t('There is no built-in content here', 'لا محتوى مدمج هنا') },
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: 'everyone' as const,
+            groups: everyoneGroups,
+            state: everyone.state,
+            retry: everyone.reload,
+            note: t(
+              "Everything that is live or sent for review, whoever wrote it. Editing keeps the author's name on it. Drafts stay private to their author.",
+              'كل ما هو منشور أو مُرسل للمراجعة، مهما كان مؤلفه. يبقى اسم المؤلف عند التعديل، وتبقى المسودات خاصة بأصحابها.'
+            ),
+            empty: { title: t('Nothing is published or in review yet', 'لا يوجد شيء منشور أو قيد المراجعة بعد') },
+          },
+        ]
+      : []),
+  ];
+
+  function put(open: boolean) {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (open) next.set('new', '1');
+        else next.delete('new');
+        return next;
+      },
+      { replace: true, state: { samePage: true } }
+    );
+  }
+
+  const cover = coverOf ? languageOf(coverOf) : null;
+  return (
+    <>
+      <StudioList
+        type={type}
+        scopes={scopes}
+        controls={
+          (canWrite || canLanguages) && (
+            <>
+              <ShareTab bucket={BUCKET} label={BUCKET_LABEL[BUCKET][lang]} onChange={shared.reload} />
+              {canLanguages && (
+                <Link to="/creators/programming/new-language" className={btnSecond}>
+                  <Code size={16} aria-hidden /> {t('New language', 'لغة جديدة')}
+                </Link>
+              )}
+            </>
+          )
+        }
+        primary={canWrite ? { label: type.create[lang], onClick: () => put(true) } : undefined}
+      />
+      {canWrite && params.get('new') === '1' && (
+        <NewConcept
+          languages={languages.filter((l) => l.available).map((language) => ({ language, modules: modulesOf(language) }))}
+          onClose={() => put(false)}
+        />
+      )}
+      {cover && (
+        <Dialog label={t(`Cover image for ${cover.name}`, `صورة غلاف ${cover.name}`)} onClose={() => setCoverOf(null)} width={620}>
+          <h2 className="mb-1 text-lg font-semibold text-[#f3f6ff]">{t(`Cover image for ${cover.name}`, `صورة غلاف ${cover.name}`)}</h2>
+          <p className="mb-5 text-sm text-[#9aa5bf]">
+            {t('Learners see a new cover as soon as you choose it.', 'يرى المتعلمون الغلاف الجديد بمجرد اختياره.')}
+          </p>
+          <CoverImageUploader
+            value={cover.coverSvg ?? ''}
+            onChange={(svg) => {
+              saveProgrammingLanguageCoverSvg(cover.slug, svg);
+              changed();
+            }}
+            accent={cover.color}
+            label={t('Cover', 'الغلاف')}
+            shownOn={t('the language card', 'بطاقة اللغة')}
+          />
+          <div className="mt-6 flex justify-end">
+            <button type="button" onClick={() => setCoverOf(null)} className={btnSecond}>
+              {t('Done', 'تم')}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 };
 
