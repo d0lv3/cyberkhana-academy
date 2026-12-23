@@ -13,8 +13,11 @@ import {
   ArrowDown,
   Frame,
   Languages,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { toLocalizedText, tFor, type LocalizedText } from '../network-sim/types';
+import { findPath } from '../network-sim/timeline';
 import type {
   NetworkSimulation,
   NetworkNode,
@@ -22,6 +25,7 @@ import type {
   SimulationStep,
   SimulationZone,
   Packet,
+  PacketField,
   DeviceType,
 } from '../network-sim/types';
 
@@ -107,6 +111,12 @@ const EXAMPLE: NetworkSimulation = {
   ],
 };
 
+/** A copy of a record with one key left out, or nothing once it is empty. */
+function without<T>(record: Record<string, T>, key: string): Record<string, T> | undefined {
+  const rest = Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 /* ── Small field helpers ── */
 const inputCls =
   'w-full bg-[#0d1117] border border-[#1e2a3d] rounded px-2.5 py-1.5 text-xs text-[#d2d7e3] focus:outline-none focus:border-[#00a859]/50 transition-colors placeholder:text-[#7c8aa6]';
@@ -156,6 +166,8 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
   onLangChange,
 }) => {
   const { nodes, edges, steps } = value;
+  /** Which packets have their extra fields showing, as "step-packet". */
+  const [openPackets, setOpenPackets] = useState<Record<string, boolean>>({});
 
   /* -- Bilingual fields --
    * One switch retargets every text box in the builder rather than each field
@@ -205,8 +217,13 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
       edges: edges.filter((e) => e.from !== id && e.to !== id),
       steps: steps.map((s) => ({
         ...s,
-        packets: s.packets.filter((p) => p.from !== id && p.to !== id),
+        packets: s.packets
+          .filter((p) => p.from !== id && p.to !== id)
+          .map((p) => (p.droppedAt === id ? { ...p, droppedAt: undefined } : p)),
         highlights: (s.highlights ?? []).filter((h) => h !== id),
+        ...(s.annotations && id in s.annotations
+          ? { annotations: without(s.annotations, id) }
+          : {}),
       })),
     });
 
@@ -257,12 +274,16 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
   };
   const updateStep = (idx: number, patch: Partial<SimulationStep>) =>
     update({ steps: steps.map((s, i) => (i === idx ? { ...s, ...patch } : s)) });
-  const removeStep = (idx: number) => update({ steps: steps.filter((_, i) => i !== idx) });
+  const removeStep = (idx: number) => {
+    setOpenPackets({});
+    update({ steps: steps.filter((_, i) => i !== idx) });
+  };
   const moveStep = (idx: number, dir: -1 | 1) => {
     const target = idx + dir;
     if (target < 0 || target >= steps.length) return;
     const next = [...steps];
     [next[idx], next[target]] = [next[target], next[idx]];
+    setOpenPackets({});
     update({ steps: next });
   };
 
@@ -271,6 +292,12 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
     const next = cur.includes(nodeId) ? cur.filter((h) => h !== nodeId) : [...cur, nodeId];
     updateStep(idx, { highlights: next });
   };
+
+  /* ── What a step says about a device ── */
+  const setNote = (idx: number, nodeId: string, note: LocalizedText) =>
+    updateStep(idx, { annotations: { ...(steps[idx].annotations ?? {}), [nodeId]: note } });
+  const removeNote = (idx: number, nodeId: string) =>
+    updateStep(idx, { annotations: without(steps[idx].annotations ?? {}, nodeId) });
 
   const addPacket = (idx: number) => {
     const pkt: Packet = {
@@ -285,8 +312,135 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
     updateStep(idx, {
       packets: steps[idx].packets.map((p, i) => (i === pIdx ? { ...p, ...patch } : p)),
     });
-  const removePacket = (idx: number, pIdx: number) =>
+  const removePacket = (idx: number, pIdx: number) => {
+    // The open panels are kept by position, which has just shifted.
+    setOpenPackets({});
     updateStep(idx, { packets: steps[idx].packets.filter((_, i) => i !== pIdx) });
+  };
+  const setDetails = (idx: number, pIdx: number, details: PacketField[]) =>
+    updatePacket(idx, pIdx, { details: details.length > 0 ? details : undefined });
+
+  /* ── The rest of a packet, folded away until it is wanted ── */
+  const packetExtras = (idx: number, pIdx: number, pkt: Packet) => {
+    const key = `${idx}-${pIdx}`;
+    const open = !!openPackets[key];
+    const details = pkt.details ?? [];
+    const filled = [pkt.sublabel, pkt.droppedAt, pkt.timing, details.length > 0].filter(Boolean).length;
+    // It can only be dropped somewhere it actually goes.
+    const stops = (findPath(nodes, edges, pkt.from, pkt.to) ?? [pkt.from, pkt.to]).slice(1);
+    const setField = (i: number, patch: Partial<PacketField>) =>
+      setDetails(idx, pIdx, details.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setOpenPackets((o) => ({ ...o, [key]: !open }))}
+          aria-expanded={open}
+          className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-semibold text-[#8592ad] hover:text-[#d2d7e3] transition-colors"
+        >
+          <SlidersHorizontal size={11} /> Outcome, timing and contents
+          {filled > 0 && (
+            <span className="rounded-full bg-[#00a859]/15 px-1.5 text-[10px] text-[#00a859]">{filled}</span>
+          )}
+          {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+        </button>
+        {open && (
+          <div className="mt-1.5 space-y-2 border-t border-[#1e2a3d] pt-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Outcome</label>
+                <select
+                  // Rewired since: the simulator reads that as the far end, so this does too.
+                  value={
+                    !pkt.droppedAt ? '' : stops.includes(pkt.droppedAt) ? pkt.droppedAt : stops[stops.length - 1]
+                  }
+                  onChange={(e) => updatePacket(idx, pIdx, { droppedAt: e.target.value || undefined })}
+                  aria-label="Outcome"
+                  className={inputCls}
+                >
+                  <option value="">Delivered</option>
+                  {stops.map((id) => (
+                    <option key={id} value={id}>
+                      Dropped at {nodeName(nodes.find((n) => n.id === id)?.label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Leaves</label>
+                <select
+                  value={pkt.timing ?? ''}
+                  onChange={(e) =>
+                    updatePacket(idx, pIdx, { timing: (e.target.value || undefined) as Packet['timing'] })
+                  }
+                  aria-label="Leaves"
+                  disabled={pIdx === 0}
+                  className={`${inputCls} disabled:opacity-40`}
+                >
+                  <option value="">Automatic (replies wait their turn)</option>
+                  <option value="with">With the packet above</option>
+                  <option value="after">After the packet above</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>Line under the packet</label>
+              <input
+                value={half(pkt.sublabel)}
+                onChange={(e) => updatePacket(idx, pIdx, { sublabel: mergeOpt(pkt.sublabel, e.target.value) })}
+                placeholder={hint(pkt.sublabel, 'dst: 93.184.216.34')}
+                aria-label="Line under the packet"
+                dir={fieldDir}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Inside the packet (students click it to see this)</label>
+              <div className="space-y-1.5">
+                {details.map((field, i) => (
+                  <div key={i} className="flex items-center gap-1.5">
+                    <input
+                      value={half(field.name)}
+                      onChange={(e) => setField(i, { name: merge(field.name, e.target.value) })}
+                      placeholder={hint(field.name, 'Destination port')}
+                      aria-label={`Field ${i + 1} name`}
+                      dir={fieldDir}
+                      className={inputCls}
+                    />
+                    <input
+                      value={half(field.value)}
+                      onChange={(e) => setField(i, { value: merge(field.value, e.target.value) })}
+                      placeholder={hint(field.value, '443')}
+                      aria-label={`Field ${i + 1} value`}
+                      dir={fieldDir}
+                      className={inputCls}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDetails(idx, pIdx, details.filter((_, j) => j !== i))}
+                      aria-label={`Remove field ${i + 1}`}
+                      className="w-7 h-7 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 hover:bg-red-500/10 transition-all flex-shrink-0"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDetails(idx, pIdx, [...details, { name: { en: '', ar: '' }, value: { en: '', ar: '' } }])
+                  }
+                  className="inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] font-medium text-[#8592ad] hover:text-[#00a859] transition-colors"
+                >
+                  <Plus size={11} /> Add a field
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4" dir="ltr">
@@ -394,6 +548,16 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                   className={inputCls}
                 />
               </div>
+            </div>
+            <div className="mt-2">
+              <label className={labelCls}>Line under the name (optional)</label>
+              <input
+                value={half(node.sublabel)}
+                onChange={(e) => updateNode(node.id, { sublabel: mergeOpt(node.sublabel, e.target.value) })}
+                placeholder={hint(node.sublabel, 'Runs nginx')}
+                dir={fieldDir}
+                className={inputCls}
+              />
             </div>
           </div>
         ))}
@@ -553,6 +717,16 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                     <Trash2 size={13} />
                   </button>
                 </div>
+                <div className="mt-2">
+                  <label className={labelCls}>Label on the cable (optional)</label>
+                  <input
+                    value={half(edge.label)}
+                    onChange={(e) => updateEdge(edge.id, { label: mergeOpt(edge.label, e.target.value) })}
+                    placeholder={hint(edge.label, 'Wi-Fi')}
+                    dir={fieldDir}
+                    className={inputCls}
+                  />
+                </div>
               </div>
             ))}
 
@@ -645,6 +819,57 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
               </div>
             )}
 
+            {/* Device notes */}
+            {nodes.length > 0 && (
+              <div className="mb-2.5">
+                <label className={labelCls}>Notes above devices</label>
+                <div className="space-y-1.5">
+                  {nodes
+                    .filter((n) => step.annotations && n.id in step.annotations)
+                    .map((n) => (
+                      <div key={n.id} className="flex items-center gap-2">
+                        <span className="w-28 flex-shrink-0 truncate text-[11px] font-semibold text-[#9aa5bf]">
+                          {nodeName(n.label)}
+                        </span>
+                        <input
+                          value={half(step.annotations![n.id])}
+                          onChange={(e) => setNote(idx, n.id, merge(step.annotations![n.id], e.target.value))}
+                          placeholder={hint(step.annotations![n.id], 'port 443 open')}
+                          aria-label={`Note above ${nodeName(n.label)}`}
+                          dir={fieldDir}
+                          className={inputCls}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeNote(idx, n.id)}
+                          aria-label={`Remove the note above ${nodeName(n.label)}`}
+                          className="w-7 h-7 flex items-center justify-center rounded text-[#7c8aa6] hover:text-red-400 hover:bg-red-500/10 transition-all flex-shrink-0"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  {nodes.some((n) => !(step.annotations && n.id in step.annotations)) && (
+                    <select
+                      value=""
+                      onChange={(e) => e.target.value && setNote(idx, e.target.value, { en: '', ar: '' })}
+                      aria-label="Add a note above a device"
+                      className={`${inputCls} text-[#8592ad]`}
+                    >
+                      <option value="">Add a note above a device…</option>
+                      {nodes
+                        .filter((n) => !(step.annotations && n.id in step.annotations))
+                        .map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {nodeName(n.label)}
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Packets */}
             <div>
               <label className={labelCls}>Packets</label>
@@ -723,6 +948,7 @@ const SimulationBuilder: React.FC<SimulationBuilderProps> = ({
                         </select>
                       </div>
                     </div>
+                    {packetExtras(idx, pIdx, pkt)}
                   </div>
                 ))}
                 {nodes.length >= 1 && (

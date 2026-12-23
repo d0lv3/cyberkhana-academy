@@ -525,7 +525,7 @@ const NetworkingLessonPage: React.FC = () => {
                 `}
               >
                 <div className="flex-1 p-4 md:p-6 min-h-0">
-                  <NetworkSimulator simulation={simulation} />
+                  <NetworkSimulator key={lesson.id} simulation={simulation} />
                 </div>
               </div>
 

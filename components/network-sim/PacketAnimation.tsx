@@ -1,20 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-
-const MONO = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace";
-
-interface PacketAnimationProps {
-  /** Route waypoints (SVG coords) — straight line = 2 points, elbow = 4 */
-  points: { x: number; y: number }[];
-  label: string;
-  color: string;
-  sublabel?: string;
-  /** Duration in seconds */
-  duration?: number;
-  /** Delay before starting (seconds) */
-  delay?: number;
-  onComplete?: () => void;
-}
+import { MONO, SANS, directionFor, fontFor, textWidth } from './textMetrics';
 
 /** Darken a hex colour so light text/pills keep contrast. */
 function darken(hex: string, amount = 0.78): string {
@@ -26,57 +11,60 @@ function darken(hex: string, amount = 0.78): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-/** Cumulative-distance keyframe times so speed stays constant along the route. */
-function routeTimes(points: { x: number; y: number }[]): number[] {
-  const dists: number[] = [0];
-  let total = 0;
-  for (let i = 1; i < points.length; i++) {
-    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-    dists.push(total);
-  }
-  if (total === 0) return points.map((_, i) => i / Math.max(1, points.length - 1));
-  return dists.map((d) => d / total);
+const LABEL_SIZE = 13.5;
+
+/** Width of the capsule for a label, at a text scale. */
+export const capsuleWidth = (label: string, scale = 1) =>
+  Math.max(textWidth(label, LABEL_SIZE * scale, 800, SANS) + 30 * scale, 72);
+
+interface PacketAnimationProps {
+  x: number;
+  y: number;
+  label: string;
+  sublabel?: string;
+  color: string;
+  opacity: number;
+  scale: number;
+  rotate?: number;
+  /** Text grows when the canvas is small; see `textScale` in the simulator. */
+  textScale: number;
+  selected: boolean;
+  glowId: string;
+  onOpen: () => void;
 }
 
 /**
- * A packet that travels along its connection route as a bright capsule.
- * Label rides inside the capsule in high-contrast ink; the src/dst sublabel
- * trails below in mono.
+ * A packet in flight: a bright capsule with its label inside in high-contrast
+ * ink, and the src/dst line beneath it in mono. Where it is and how solid it
+ * looks come from the clock; this only draws it.
  */
 const PacketAnimation: React.FC<PacketAnimationProps> = ({
-  points,
+  x,
+  y,
   label,
-  color,
   sublabel,
-  duration = 1.5,
-  delay = 0,
-  onComplete,
+  color,
+  opacity,
+  scale,
+  rotate = 0,
+  textScale,
+  selected,
+  glowId,
+  onOpen,
 }) => {
-  const pillH = 27;
-  const pillW = Math.max(label.length * 8.4 + 30, 80);
+  const pillH = 27 * textScale;
+  const pillW = capsuleWidth(label, textScale);
   const r = pillH / 2;
-  const ink = darken(color, 0.82);
-
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const times = routeTimes(points);
+  const subSize = 10 * Math.min(1.4, textScale * 1.05);
+  const subW = sublabel ? textWidth(sublabel, subSize, 600, MONO) + 16 : 0;
 
   return (
-    <motion.g
-      initial={{ x: xs[0], y: ys[0], opacity: 0, scale: 0.55 }}
-      animate={{
-        x: xs,
-        y: ys,
-        opacity: [0, 1, 1, 0],
-        scale: [0.55, 1, 1, 0.92],
-      }}
-      transition={{
-        x: { duration, delay, times, ease: 'easeInOut' },
-        y: { duration, delay, times, ease: 'easeInOut' },
-        opacity: { duration, delay, times: [0, 0.12, 0.88, 1] },
-        scale: { duration, delay, times: [0, 0.12, 0.88, 1] },
-      }}
-      onAnimationComplete={onComplete}
+    <g
+      transform={`translate(${x} ${y}) rotate(${rotate}) scale(${scale})`}
+      opacity={opacity}
+      style={{ cursor: 'pointer' }}
+      onClick={onOpen}
+      data-packet={label}
     >
       {/* Soft travelling glow */}
       <rect
@@ -87,9 +75,20 @@ const PacketAnimation: React.FC<PacketAnimationProps> = ({
         rx={r + 5}
         fill={color}
         opacity={0.3}
-        filter="url(#edge-glow)"
+        filter={`url(#${glowId})`}
       />
-
+      {selected && (
+        <rect
+          x={-pillW / 2 - 5}
+          y={-r - 5}
+          width={pillW + 10}
+          height={pillH + 10}
+          rx={r + 5}
+          fill="none"
+          stroke="#f3f6ff"
+          strokeWidth={2}
+        />
+      )}
       {/* Solid capsule */}
       <rect x={-pillW / 2} y={-r} width={pillW} height={pillH} rx={r} fill={color} />
       {/* Glossy top highlight */}
@@ -102,17 +101,15 @@ const PacketAnimation: React.FC<PacketAnimationProps> = ({
         fill="#ffffff"
         opacity={0.16}
       />
-
-      {/* Label */}
       <text
         y={1}
         textAnchor="middle"
         dominantBaseline="middle"
-        fill={ink}
-        fontSize={13.5}
+        fill={darken(color, 0.82)}
+        fontSize={LABEL_SIZE * textScale}
         fontWeight={800}
-        fontFamily="'Poppins', sans-serif"
-        letterSpacing="0.2"
+        fontFamily={fontFor(label, SANS)}
+        style={directionFor(label)}
       >
         {label}
       </text>
@@ -121,10 +118,10 @@ const PacketAnimation: React.FC<PacketAnimationProps> = ({
       {sublabel && (
         <>
           <rect
-            x={-(sublabel.length * 3.6) - 8}
+            x={-subW / 2}
             y={r + 5}
-            width={sublabel.length * 7.2 + 16}
-            height={17}
+            width={subW}
+            height={subSize + 8}
             rx={4}
             fill="#0b1019"
             stroke={color}
@@ -132,18 +129,19 @@ const PacketAnimation: React.FC<PacketAnimationProps> = ({
             strokeWidth={0.8}
           />
           <text
-            y={r + 16.5}
+            y={r + 5 + (subSize + 8) / 2 + subSize * 0.35}
             textAnchor="middle"
-            fill="#9aa7c0"
-            fontSize={9.5}
-            fontFamily={MONO}
+            fill="#aab4c8"
+            fontSize={subSize}
+            fontFamily={fontFor(sublabel, MONO)}
             fontWeight={600}
+            style={directionFor(sublabel)}
           >
             {sublabel}
           </text>
         </>
       )}
-    </motion.g>
+    </g>
   );
 };
 

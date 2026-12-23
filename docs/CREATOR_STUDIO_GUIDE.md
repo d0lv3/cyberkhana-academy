@@ -147,10 +147,31 @@ IP addresses are not, since an address is the same in every language.
 | **Devices** | The nodes. Type (`pc`, `laptop`, `server`, `router`, `switch`, `firewall`, `cloud`, `dns-server`, `phone`), label, IP, optional sublabel, and X/Y position (0–100 grid — you can also drag devices in the live preview to set defaults) |
 | **Network Zones** | Labeled background regions (e.g. *HOME NETWORK*, `192.168.1.0/24`), with tint color and X/Y/W/H |
 | **Connections** | Edges between devices: from → to, optional label, solid or dashed |
-| **Steps** | The story. Each step has a title, a description, optional node highlights/annotations, and **packets** (from → to, label like `GET /`, optional sublabel like `dst: 93.184.216.34`, and a color) |
+| **Steps** | The story. Each step has a title, a description, optional highlighted devices, optional notes above devices, and **packets** (from → to, label like `GET /`, and a color) |
 
 **Packet color convention:** Neon `#9fef00` = request · Green `#00a859` = response ·
-Gold `#f3a43a` = highlight · Red = blocked/dropped.
+Gold `#f3a43a` = highlight · Red = blocked/refused.
+
+**How packets travel.** A packet follows the cables. If you send one from the
+laptop to the web server, it goes through the router and firewall between them by
+itself, so one packet is enough and you do not need one per hop. If nothing
+connects the two devices it flies straight across on a dotted line.
+
+**When packets leave.** A reply waits for the packet it answers, and a relay waits
+for the packet it passes on. Packets with nothing to wait for leave together, so a
+broadcast looks like one. To decide it yourself, open the packet's options.
+
+**Outcome, timing and contents** on each packet holds the optional parts:
+
+| Field | What it does |
+|---|---|
+| Outcome | *Delivered*, or *Dropped at* a device on the way. A dropped packet stops there and the device is marked. Red alone never drops a packet: a red reply is still delivered |
+| Leaves | Automatic, with the packet above, or after it |
+| Line under the packet | A short line that travels with it, like `dst: 93.184.216.34` |
+| Inside the packet | Name and value pairs (`Destination port`, `443`). Students see them by clicking the packet, next to where it came from, where it went and what became of it |
+
+If a step highlights no devices, the devices light up as packets reach them.
+Autoplay stays on a step long enough to watch it and to read its description.
 
 ### Publish checklist
 

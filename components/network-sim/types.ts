@@ -57,12 +57,28 @@ export type NetworkEdge = {
   style?: 'solid' | 'dashed';
 };
 
+/** One line of what is inside a packet, e.g. "Destination port" / "443". */
+export type PacketField = {
+  name: LocalizedText;
+  value: LocalizedText;
+};
+
 export type Packet = {
   from: string;
   to: string;
   label: LocalizedText;
   color?: string;
   sublabel?: LocalizedText;
+  /* Everything below is optional and was added after the first lessons were
+   * written. A packet without them plays the way it always read. */
+  /** What a student sees on opening the packet. */
+  details?: PacketField[];
+  /** The device that throws the packet away. It never travels past it. Red is
+   *  a colour, not an outcome: a red reply can still be delivered, so a drop is
+   *  only ever something the author said. */
+  droppedAt?: string;
+  /** When it leaves. Unset works it out: see planStep in ./timeline. */
+  timing?: 'with' | 'after';
 };
 
 export type SimulationStep = {

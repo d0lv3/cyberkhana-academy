@@ -582,8 +582,8 @@ const LabView: React.FC<LabViewProps> = ({
               {simExpanded ? t('collapse', lang) : t('expand', lang)}
             </button>
           </div>
-          <div className={simExpanded ? 'min-h-0 flex-1 p-4' : 'h-[460px] p-4'}>
-            <NetworkSimulator simulation={sim} lang={lang} />
+          <div className={simExpanded ? 'min-h-0 flex-1 p-4' : 'h-[540px] p-4'}>
+            <NetworkSimulator key={lab.id} simulation={sim} lang={lang} />
           </div>
         </div>
       )}

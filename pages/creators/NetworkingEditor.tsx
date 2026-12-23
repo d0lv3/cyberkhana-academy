@@ -60,7 +60,9 @@ function generateId(): string {
 }
 
 const emptySimulation = (slug: string): NetworkSimulation => ({
-  id: `sim-${slug || 'new'}`,
+  // Never a shared placeholder: every new lesson used to save as "sim-new",
+  // and the simulator could not tell one lesson from the next.
+  id: `sim-${slug || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`}`,
   nodes: [],
   edges: [],
   steps: [],
@@ -102,7 +104,7 @@ const NetworkingEditor: React.FC = () => {
   const [mdLang, setMdLang] = useState<'en' | 'ar'>('en');
   const [simLang, setSimLang] = useState<'en' | 'ar'>('en');
   const [quiz, setQuiz] = useState<QuizQuestion[]>([]);
-  const [simulation, setSimulation] = useState<NetworkSimulation>(emptySimulation(''));
+  const [simulation, setSimulation] = useState<NetworkSimulation>(() => emptySimulation(''));
   /* Whether this lesson ships a simulation at all. Held apart from the
    * simulation itself so switching it off and back on inside one editing
    * session does not throw away a topology the author already built. */
