@@ -39,7 +39,8 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
+  // fields: 0 because uploads never send text fields, and crafted field names can hang multer.
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 },
   fileFilter: (_req, file, cb) => {
     if (EXT_BY_MIME[file.mimetype]) cb(null, true);
     else cb(new Error('UNSUPPORTED_TYPE'));
@@ -123,7 +124,7 @@ const labStorage = multer.diskStorage({
 
 const uploadLabResource = multer({
   storage: labStorage,
-  limits: { fileSize: MAX_LAB_FILE_BYTES, files: 1 },
+  limits: { fileSize: MAX_LAB_FILE_BYTES, files: 1, fields: 0 },
   fileFilter: (_req, file, cb) => {
     if (labExtension(file.originalname)) cb(null, true);
     else cb(new Error('UNSUPPORTED_TYPE'));
