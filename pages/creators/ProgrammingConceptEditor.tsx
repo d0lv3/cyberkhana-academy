@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
@@ -24,9 +24,14 @@ import DynamicList from '../../components/creators/DynamicList';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import CodeEditor from '../../components/code-editor/CodeEditor';
 import { CodingEnvironment } from '../../components/code-editor';
-import { runnerFor } from '../../components/code-editor/runners';
+import {
+  isCancellable,
+  runCode,
+  runnerFor,
+  type LoadProgress,
+  type RunnerLanguage,
+} from '../../components/code-editor/runners';
 import { confirmDialog } from '../../components/ui/ConfirmHost';
-import { runPython } from '../../components/code-editor/PythonExecutor';
 import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -45,6 +50,7 @@ import {
 import { programmingLanguages } from '../../data/programming';
 import { builtinToEditableConcept } from '../../data/builtinCourse';
 import { ADMIN_PROGRAMMING_STASH, type AdminProgrammingStash } from './programmingEditStash';
+import { blankStarter, markdownTemplate, starterTemplate } from './conceptTemplates';
 import type { TestCase } from '../../data/programming/types';
 import { stashGet, stashSet } from '../../services/studioStash';
 import { toYouTubeId } from '../../services/youtube';
@@ -67,81 +73,22 @@ const langToEditor = runnerFor;
 
 type VerifyResult = { id: string; passed: boolean; expected: string; actual: string; description: string };
 
-/* ── Content templates (mirror the structure of the built-in lessons) ── */
+/** The part of a failure worth showing in a small box. Python gives its reason
+ *  last; a compiler gives it first, after any warnings. */
+function failureText(language: RunnerLanguage, error: string): string {
+  const lines = error.trim().split('\n');
+  if (language === 'python') return lines[lines.length - 1];
+  const start = Math.max(0, lines.findIndex((line) => /\berror\b|panicked at/i.test(line)));
+  return lines.slice(start, start + 8).join('\n');
+}
 
-const LESSON_MD_TEMPLATE = `# Lesson Title
-
-One sentence that tells the student what they're about to learn and why it matters.
-
----
-
-## The Concept
-
-Explain the idea in plain language first. Then show it in code:
-
-\`\`\`python
-print("Hello, CyberKhana!")
-\`\`\`
-
-**Output:**
-\`\`\`
-Hello, CyberKhana!
-\`\`\`
-
----
-
-## Going Deeper
-
-- Key point one
-- Key point two
-- A common mistake to avoid
-
-\`\`\`python
-# A slightly bigger example
-name = "Analyst"
-print("Welcome,", name)
-\`\`\`
-
----
-
-## Try It
-
-The editor on the right has starter code. Click **Run** to see the output, then change something and run it again.
-`;
-
-const CHALLENGE_MD_TEMPLATE = `# Challenge: Title
-
-Time to apply what you learned!
-
----
-
-## Instructions
-
-Write a program that prints **exactly** these lines:
-
-\`\`\`
-First expected line
-Second expected line
-\`\`\`
-
-## Rules
-
-- Use the \`print()\` function
-- Match the expected output exactly (spelling, spacing, capitalization)
-
----
-
-When you're ready, click **Submit** to check your answer. If you're stuck, use the **Hint** button below the editor.
-`;
-
-const LESSON_STARTER_TEMPLATE = `# Try the example from the lesson
-print("Hello, CyberKhana!")
-`;
-
-const CHALLENGE_STARTER_TEMPLATE = `# Challenge: read the instructions on the left.
-# Write your code below:
-
-`;
+function verifyLabel({ phase, fraction }: LoadProgress): string {
+  if (phase === 'downloading') {
+    return `Downloading the compiler${fraction === undefined ? '' : ` ${Math.round(fraction * 100)}%`}...`;
+  }
+  if (phase === 'starting') return 'Starting the compiler...';
+  return phase === 'compiling' ? 'Compiling...' : 'Running...';
+}
 
 const ProgrammingConceptEditor: React.FC = () => {
   const { langSlug, moduleSlug, conceptSlug } = useParams<{
@@ -173,7 +120,7 @@ const ProgrammingConceptEditor: React.FC = () => {
   /** Which language tab the body editor and its preview are showing. */
   const [mdLang, setMdLang] = useState<'en' | 'ar'>('en');
   const [video, setVideo] = useState<LessonVideoValue>({ videoId: '' });
-  const [starterCode, setStarterCode] = useState('# Write your code here\n');
+  const [starterCode, setStarterCode] = useState(() => blankStarter(langToEditor(langSlug)));
   const [solution, setSolution] = useState('');
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [hints, setHints] = useState<string[]>([]);
@@ -186,6 +133,8 @@ const ProgrammingConceptEditor: React.FC = () => {
   const [adminCtx, setAdminCtx] = useState<{ ownerId: string; ownerName: string } | null>(null);
 
   const [verifying, setVerifying] = useState(false);
+  const [verifyStep, setVerifyStep] = useState('Running...');
+  const verifyRun = useRef<AbortController | null>(null);
   const [verifyResults, setVerifyResults] = useState<VerifyResult[] | null>(null);
 
   const [view, setView] = useState<'edit' | 'preview'>('edit');
@@ -255,10 +204,19 @@ const ProgrammingConceptEditor: React.FC = () => {
     if (!isEditing) setSlug(generateSlug(titleEn));
   }, [titleEn, isEditing]);
 
-  // Verification results go stale the moment the solution or tests change
+  const cancelVerify = useCallback(() => {
+    verifyRun.current?.abort();
+    verifyRun.current = null;
+    setVerifying(false);
+  }, []);
+  useEffect(() => () => verifyRun.current?.abort(), []);
+
+  // Verification goes stale the moment the solution or tests change, and so
+  // does one still running
   useEffect(() => {
+    cancelVerify();
     setVerifyResults(null);
-  }, [solution, testCases]);
+  }, [solution, testCases, cancelVerify]);
 
   const switchView = (v: 'edit' | 'preview') => {
     if (v === 'preview') setPreviewNonce((n) => n + 1); // remount the env fresh
@@ -280,7 +238,7 @@ const ProgrammingConceptEditor: React.FC = () => {
     }
     setMarkdownContent((prev) => ({
       ...prev,
-      [mdLang]: type === 'challenge' ? CHALLENGE_MD_TEMPLATE : LESSON_MD_TEMPLATE,
+      [mdLang]: markdownTemplate(editorLang, type),
     }));
   };
 
@@ -296,15 +254,12 @@ const ProgrammingConceptEditor: React.FC = () => {
     ) {
       return;
     }
-    setStarterCode(type === 'challenge' ? CHALLENGE_STARTER_TEMPLATE : LESSON_STARTER_TEMPLATE);
+    setStarterCode(starterTemplate(editorLang, type));
   };
 
-  /* ── Verify solution against tests ── */
+  /* ── Verify solution against tests ──
+     Through the same runner as a student's Submit, in whichever language. */
   const verifySolution = useCallback(async () => {
-    if (editorLang !== 'python') {
-      toast('error', 'The test runner currently supports Python only.');
-      return;
-    }
     if (!solution.trim()) {
       toast('error', 'Add solution code to verify against your tests.');
       return;
@@ -313,19 +268,28 @@ const ProgrammingConceptEditor: React.FC = () => {
       toast('error', 'Add at least one test case first.');
       return;
     }
+    const controller = new AbortController();
+    verifyRun.current = controller;
     setVerifying(true);
+    setVerifyStep('Running...');
     setVerifyResults(null);
     const results: VerifyResult[] = [];
     try {
       for (const tc of testCases) {
-        const r = await runPython(solution, tc.input);
+        const r = await runCode(editorLang, solution, tc.input, {
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (verifyRun.current === controller) setVerifyStep(verifyLabel(progress));
+          },
+        });
+        if (controller.signal.aborted) return;
         const actual = (r.output || '').trimEnd();
         const expected = tc.expectedOutput.trimEnd();
         results.push({
           id: tc.id,
           passed: !r.error && actual === expected,
           expected,
-          actual: r.error ? r.error.split('\n').slice(-1)[0] : actual,
+          actual: r.error ? failureText(editorLang, r.error) : actual,
           description: tc.description || '(no description)',
         });
       }
@@ -333,9 +297,12 @@ const ProgrammingConceptEditor: React.FC = () => {
       const allPass = results.every((r) => r.passed);
       toast(allPass ? 'success' : 'error', allPass ? 'Solution passes all tests.' : 'Solution failed some tests.');
     } catch (err: any) {
-      toast('error', err?.message || 'Verification failed.');
+      if (!controller.signal.aborted) toast('error', err?.message || 'Verification failed.');
     } finally {
-      setVerifying(false);
+      if (verifyRun.current === controller) {
+        verifyRun.current = null;
+        setVerifying(false);
+      }
     }
   }, [editorLang, solution, testCases, toast]);
 
@@ -699,15 +666,26 @@ const ProgrammingConceptEditor: React.FC = () => {
                 <EnhancedCard padding="none" className="overflow-hidden">
                   <div className="px-4 py-3 border-b border-[#263248] bg-[#0b1019] flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#8592ad]">Solution Code</span>
-                    <button
-                      type="button"
-                      onClick={verifySolution}
-                      disabled={verifying}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold text-[#00a859] bg-[#00a859]/10 border border-[#00a859]/25 hover:bg-[#00a859]/15 transition-all disabled:opacity-50"
-                    >
-                      {verifying ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-                      {verifying ? 'Running...' : 'Verify against tests'}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {verifying && isCancellable(editorLang) && (
+                        <button
+                          type="button"
+                          onClick={cancelVerify}
+                          className="rounded-md px-2 py-1 text-[11px] font-semibold text-red-400 hover:bg-red-500/10"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={verifySolution}
+                        disabled={verifying}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold text-[#00a859] bg-[#00a859]/10 border border-[#00a859]/25 hover:bg-[#00a859]/15 transition-all disabled:opacity-50"
+                      >
+                        {verifying ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                        {verifying ? verifyStep : 'Verify against tests'}
+                      </button>
+                    </div>
                   </div>
                   <CodeEditor value={solution} onChange={setSolution} language={editorLang} minHeight="140px" />
                   {verifyResults && (

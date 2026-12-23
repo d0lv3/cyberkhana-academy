@@ -212,7 +212,7 @@ A module is a folder of concepts (e.g. *"Control Flow"*).
 | Type | ✅ | `lesson` (reading + sandbox) or `challenge` (graded by tests) |
 | YouTube video | optional | Its link or its ID, e.g. `dQw4w9WgXcQ`, the same field as on a module section. A pasted link is cut down to the ID. Works on lessons and challenges, plays above the text, and shows in both previews. One video serves both languages |
 | Video length in minutes | recommended with a video | Students earn XP for watching. Without a length, the video counts as 4 minutes |
-| Markdown Content | ✅ to publish (unless a video-only lesson) | Templates available: **Lesson template** / **Challenge template** insert a ready structure |
+| Markdown Content | ✅ to publish (unless a video-only lesson) | Templates available: **Lesson template** / **Challenge template** insert a ready structure, with examples in the lesson's language |
 | Starter Code | ✅ to publish | What appears in the student's editor |
 | Test Cases | ✅ for challenges | Each case = **stdin** (what the program receives) + **expected output** (exact match). Multiline supported |
 | Hints | recommended | Revealed one at a time by the student |
@@ -233,8 +233,8 @@ challenges complete when the student's code **passes all test cases**.
 - [ ] Challenges: at least one test case
 - [ ] Recommended: Verify passes (solution beats your tests), hints written
 
-> **Verify against tests** runs Python only for now. In C, C++, Rust and Bash, check your
-> solution in *Student Preview*, which runs every language exactly as a student's page does.
+> **Verify against tests** works in every language, through the same runner a student's page
+> uses. In C, C++ and Rust the first run downloads the compiler, so it takes longer.
 
 ### Writing for Rust
 

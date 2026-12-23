@@ -133,8 +133,8 @@ const CreatorDashboard: React.FC = () => {
       title: lang === 'ar' ? 'محتوى برمجي' : 'Programming Content',
       description:
         lang === 'ar'
-          ? 'دروس وتحديات برمجية مُقيّمة مع بيئة بايثون حية.'
-          : 'Lessons and graded coding challenges with a live Python environment.',
+          ? 'دروس وتحديات برمجية مُقيّمة، يعمل كودها داخل المتصفح.'
+          : 'Lessons and graded coding challenges whose code runs in the browser.',
       color: '#9fef00',
       manageRoute: '/creators/programming',
       newRoute: '/creators/programming',
