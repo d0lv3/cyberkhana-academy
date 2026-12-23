@@ -1,673 +1,701 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 import { getTrackProgress, type TrackKey } from '../../services/progressService';
-import { displayFamily, labelFamily, labelTracking } from '../ui/displayFont';
+import { HYDRATED_EVENT } from '../../services/syncService';
+import { displayStyle, labelFamily } from '../ui/displayFont';
 
 /* ─── Fundamentals Roadmap ───
- * The Fundamentals hub as a journey: three floating land cubes (Programming,
- * Operating Systems, Networking) leading down to the goal island,
- * Cyber Security 101. Hand-drawn isometric SVG, no chart library. Each cube
- * carries a chunky, extruded 3D emblem seated on its top face.
+ * The Fundamentals hub as a journey across four floating isometric islands:
+ * Programming, Operating Systems, Networking, then Cyber Security 101. Each
+ * island is a slab with a raised plate and one object on top, drawn in true
+ * isometric projection, so art can be painted flat onto any face (the code on
+ * the monitor, the progress line on a slab's side) and still sit in the scene.
  *
- * The road zigzags straight down: one stop to a row, alternating sides, the
- * goal at the foot. Fitting four of those on one screen is what sets the size
- * of an island, not the other way round, so the cubes are drawn smaller than
- * they would be otherwise. The labels are not scaled with them, which is the
- * trade that keeps a stop readable at that size.
+ * The islands sit on a world grid, one step along an axis between stops, so the
+ * road alternates sides on its own and every bridge runs along an iso axis. In
+ * Arabic the scene is mirrored by swapping the two ground axes, which keeps the
+ * projection correct; text painted on faces is laid out per face, so it never
+ * reads backwards.
  *
- * Alternating sides is what makes the height work at all: two stops in a row
- * are on opposite sides of the scene, so their label stacks and emblems can
- * overlap vertically without ever touching. The only pair that has to clear
- * each other is a stop and the one two below it, on the same side.
- *
- * The scene is symmetric about its own centre, so it needs no mirroring in
- * Arabic.
+ * Labels are HTML beside the islands rather than SVG text: they keep their own
+ * size while the islands scale, and they carry real buttons. The scene measures
+ * its container and only appears when the islands and both label columns fit;
+ * otherwise it falls back to the stacked list, which draws the same islands in
+ * miniature.
  */
 
-interface IslandDef {
-  key: string;
-  step: number;
+const C30 = Math.cos(Math.PI / 6);
+const LIME = '#9fef00';
+
+type Pt = [number, number];
+type Proj = (x: number, y: number, z?: number) => Pt;
+
+/** World (x, y on the ground, z up) to screen. `mirror` swaps the ground axes. */
+const makeProj = (mirror: boolean, ox: number, oy: number): Proj => (x, y, z = 0) => {
+  const [a, b] = mirror ? [y, x] : [x, y];
+  return [(a - b) * C30 + ox, (a + b) * 0.5 - z + oy];
+};
+
+interface Faces { top: Pt[]; fx: Pt[]; fy: Pt[]; L: Pt[]; R: Pt[]; h: number }
+
+/** The three visible faces of an axis-aligned box, with which side faces sit
+ *  on the screen's left and right (that flips when the scene is mirrored). */
+const faces = (P: Proj, x: number, y: number, z: number, w: number, d: number, h: number): Faces => {
+  const top: Pt[] = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
+  const fx: Pt[] = [P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)];
+  const fy: Pt[] = [P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)];
+  const midX = (f: Pt[]) => (f[0][0] + f[1][0] + f[2][0] + f[3][0]) / 4;
+  const fxLeft = midX(fx) < midX(fy);
+  return { top, fx, fy, L: fxLeft ? fx : fy, R: fxLeft ? fy : fx, h };
+};
+
+const pts = (a: Pt[]) => a.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+interface Frame { m: string; w: number }
+
+/** Paint frame for a side face: local u runs left to right on screen, v down. */
+const faceFrame = (f: Pt[]): Frame => {
+  let [a, b] = [f[0], f[1]];
+  if (b[0] < a[0]) [a, b] = [b, a];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return { m: `matrix(${(b[0] - a[0]) / len},${(b[1] - a[1]) / len},0,1,${a[0]},${a[1]})`, w: len };
+};
+
+/** Paint frame for a top face: origin at the back corner, a square of side w. */
+const topFrame = (t: Pt[]): Frame => {
+  let bi = 0;
+  t.forEach((p, i) => { if (p[1] < t[bi][1]) bi = i; });
+  const back = t[bi], n1 = t[(bi + 1) % 4], n2 = t[(bi + 3) % 4];
+  const [R, L] = n1[0] > n2[0] ? [n1, n2] : [n2, n1];
+  const wu = Math.hypot(R[0] - back[0], R[1] - back[1]);
+  const wv = Math.hypot(L[0] - back[0], L[1] - back[1]);
+  return {
+    m: `matrix(${(R[0] - back[0]) / wu},${(R[1] - back[1]) / wu},${(L[0] - back[0]) / wv},${(L[1] - back[1]) / wv},${back[0]},${back[1]})`,
+    w: wu,
+  };
+};
+
+const hexA = (hex: string, a: number) =>
+  `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+
+interface BoxStyle { top: string; left: string; right: string; stroke?: string; rim?: string; glow?: boolean }
+
+/** A shaded box. `rim` lights the two top edges facing the viewer. */
+const box = (b: Faces, o: BoxStyle) => {
+  const stroke = o.stroke ?? 'none';
+  let rim: React.ReactNode = null;
+  if (o.rim) {
+    let fi = 0;
+    b.top.forEach((p, i) => { if (p[1] > b.top[fi][1]) fi = i; });
+    const F = b.top[fi], A = b.top[(fi + 1) % 4], B = b.top[(fi + 3) % 4];
+    rim = (
+      <g stroke={o.rim} strokeWidth={1.5} strokeLinecap="round" filter={o.glow ? 'url(#fr-glow)' : undefined}>
+        <line x1={A[0]} y1={A[1]} x2={F[0]} y2={F[1]} />
+        <line x1={B[0]} y1={B[1]} x2={F[0]} y2={F[1]} />
+      </g>
+    );
+  }
+  return (
+    <>
+      <polygon points={pts(b.L)} fill={o.left} stroke={stroke} strokeLinejoin="round" />
+      <polygon points={pts(b.R)} fill={o.right} stroke={stroke} strokeLinejoin="round" />
+      <polygon points={pts(b.top)} fill={o.top} stroke={stroke} strokeLinejoin="round" />
+      {rim}
+    </>
+  );
+};
+
+/** A soft pool of light painted on a top face. */
+const pool = (tf: Frame, color: string, opacity: number) => (
+  <g transform={tf.m}>
+    <ellipse cx={tf.w / 2} cy={tf.w / 2} rx={tf.w * 0.34} ry={tf.w * 0.34} fill={color} opacity={opacity} filter="url(#fr-b22)" />
+  </g>
+);
+
+/* ── Stages ── */
+
+interface StageDef {
+  key: 'programming' | 'operating-systems' | 'networking' | 'cybersecurity';
+  n: string;
+  /** Whose lessons this stage counts. A stage without any shows only its name. */
   trackKey: TrackKey | null;
   color: string;
   route: string;
-  cx: number;
-  cy: number;
-  scale: number;
+  /** Centre on the world grid. One step along an axis between stops. */
+  wx: number;
+  wy: number;
+  /** Slab size and thickness. */
+  S: number;
+  T: number;
   title: { en: string; ar: string };
   isGoal?: boolean;
 }
 
-/* The two sides the stops alternate between, and the scene they live in. The
- * sides are far enough apart that a label stack on one never reaches the other. */
-const SIDE_L = 190;
-const SIDE_R = 530;
-const SCENE_W = 720;
-const SCENE_H = 615;
+const STEP = 350;
 
-const ISLANDS: IslandDef[] = [
-  {
-    key: 'programming',
-    step: 1,
-    trackKey: 'programming',
-    color: '#9fef00',
-    route: '/fundamentals/programming',
-    cx: SIDE_L,
-    cy: 68,
-    scale: 0.6,
-    title: { en: 'Programming', ar: 'البرمجة' },
-  },
-  {
-    key: 'operating-systems',
-    step: 2,
-    trackKey: 'os',
-    color: '#f3a43a',
-    route: '/fundamentals/operating-systems',
-    cx: SIDE_R,
-    cy: 198,
-    scale: 0.6,
-    title: { en: 'Operating Systems', ar: 'أنظمة التشغيل' },
-  },
-  {
-    key: 'networking',
-    step: 3,
-    trackKey: 'networking',
-    color: '#60a5fa',
-    route: '/fundamentals/networking',
-    cx: SIDE_L,
-    cy: 328,
-    scale: 0.6,
-    title: { en: 'Networking', ar: 'الشبكات' },
-  },
-  {
-    key: 'cybersecurity',
-    step: 4,
-    trackKey: null,
-    color: '#00a859',
-    route: '/fundamentals/cybersecurity-101',
-    cx: SIDE_R,
-    cy: 462,
-    scale: 0.7,
-    title: { en: 'Cyber Security 101', ar: 'الأمن السيبراني 101' },
-    isGoal: true,
-  },
+const STAGES: StageDef[] = [
+  { key: 'programming', n: '01', trackKey: 'programming', color: '#9fef00', route: '/fundamentals/programming',
+    wx: 0, wy: 0, S: 170, T: 32, title: { en: 'Programming', ar: 'البرمجة' } },
+  { key: 'operating-systems', n: '02', trackKey: 'os', color: '#f3a43a', route: '/fundamentals/operating-systems',
+    wx: 0, wy: STEP, S: 170, T: 32, title: { en: 'Operating Systems', ar: 'أنظمة التشغيل' } },
+  { key: 'networking', n: '03', trackKey: 'networking', color: '#60a5fa', route: '/fundamentals/networking',
+    wx: STEP, wy: STEP, S: 170, T: 32, title: { en: 'Networking', ar: 'الشبكات' } },
+  { key: 'cybersecurity', n: '04', trackKey: null, color: LIME, route: '/fundamentals/cybersecurity-101',
+    wx: STEP, wy: 2 * STEP, S: 190, T: 36, title: { en: 'Cyber Security 101', ar: 'الأمن السيبراني 101' }, isGoal: true },
 ];
 
-/* Isometric cube geometry (top-face half-width / half-height, side depth). */
-const W = 96;
-const H = 55;
-const D = 52;
+/** `empty` is a stage with no published lessons yet, `untracked` one that has
+ *  no lessons to count. */
+type Status = 'done' | 'progress' | 'idle' | 'empty' | 'untracked';
 
-/* How big the same emblem is drawn on the phone's card.
- *
- * Deliberately not the proportion the scene uses. In the scene an emblem is
- * drawn at the cube's own scale, covering about half the top face, and at that
- * size half a face is a mark you can read. The card's cube is a third of the
- * scene's, where half a face is 16px and a stage stops being recognisable by
- * its emblem at all. It takes about two thirds of the smaller face instead,
- * which is the size at which the four of them stay told apart. */
-const MOBILE_EMBLEM = 0.48;
+interface StageView extends StageDef {
+  pct: number;
+  status: Status;
+  /** The first stage with lessons left to do: it gets the button. */
+  isCurrent: boolean;
+  /** Lit islands glow; untouched ones sit back a little. */
+  lit: boolean;
+}
 
-/* Trails between consecutive stops, derived from the positions above rather
- * than hand-drawn, so moving an island can never leave its road behind. Each
- * one leaves the trailing edge of a cube and arrives at the leading edge of the
- * next, sweeping across the gap between the lanes and passing clear of the
- * label stack sitting under the island it left. */
-const TRAILS: { from: string; d: string }[] = ISLANDS.slice(0, -1).map((island, i) => {
-  const next = ISLANDS[i + 1];
-  /* Out of one cube's trailing edge and into the next one's leading edge, so
-     the line leaves at the height of the cube rather than from under the label
-     hanging beneath it, and crosses the gap between the two sides on its way
-     down. */
-  const dir = next.cx > island.cx ? 1 : -1;
-  const x1 = island.cx + dir * (W * island.scale + 12);
-  const y1 = island.cy + H * island.scale;
-  const x2 = next.cx - dir * (W * next.scale + 12);
-  const y2 = next.cy;
-  const mx = (x1 + x2) / 2;
-  return { from: island.key, d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}` };
-});
+/* ── Objects on top of each island ── */
 
-const cubeFaces = (s: number) => {
-  const w = W * s;
-  const h = H * s;
-  const d = D * s;
-  return {
-    w,
-    h,
-    d,
-    top: `0,${-h} ${w},0 0,${h} ${-w},0`,
-    right: `0,${h} ${w},0 ${w},${d} 0,${h + d}`,
-    left: `${-w},0 0,${h} 0,${h + d} ${-w},${d}`,
+type ObjectArt = (st: StageView, P: Proj, plate: Frame) => React.ReactNode;
+
+const programmingArt: ObjectArt = (st, P, plate) => {
+  const { wx: cx, wy: cy, color: c } = st;
+  const panel = faces(P, cx - 60, cy - 13, 20, 120, 8, 82);
+  const fr = faceFrame(panel.fy);
+  const m = fr.w / 2;
+  return (
+    <>
+      {pool(plate, c, 0.26)}
+      {box(faces(P, cx - 24, cy - 16, 2, 48, 20, 4), { top: '#1c2841', left: '#111a2b', right: '#0d1423', stroke: '#2a3854' })}
+      {box(faces(P, cx - 5, cy - 10, 6, 10, 6, 14), { top: '#1c2841', left: '#131c2d', right: '#0e1525' })}
+      {box(panel, { top: hexA(c, 0.3), left: '#0e1727', right: '#0a111e', stroke: hexA(c, 0.4) })}
+      <g transform={fr.m}>
+        <rect x={4} y={4} width={fr.w - 8} height={74} rx={5} fill="#0f192b" stroke={hexA(c, 0.25)} />
+        <circle cx={13} cy={12} r={2.2} fill={c} opacity={0.8} />
+        <circle cx={21} cy={12} r={2.2} fill="#34425e" />
+        <circle cx={29} cy={12} r={2.2} fill="#34425e" />
+        <g filter="url(#fr-glow)" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={5}>
+          <path d={`M${m - 9},31 L${m - 22},44 L${m - 9},57`} stroke={c} />
+          <path d={`M${m + 9},31 L${m + 22},44 L${m + 9},57`} stroke={c} />
+          <path d={`M${m + 4},27 L${m - 4},61`} stroke="#e9ffc2" />
+        </g>
+      </g>
+    </>
+  );
+};
+
+/** The system stack: three layers, the prompt standing on the top one. */
+const osArt: ObjectArt = (st, P, plate) => {
+  const { wx: cx, wy: cy, color: c } = st;
+  const Z = [10, 46, 82];
+  const SZ = 84;
+  const TH = 8;
+  return (
+    <>
+      {pool(plate, c, 0.22)}
+      {Z.map((z, k) => {
+        const f = faces(P, cx - SZ / 2, cy - SZ / 2, z, SZ, SZ, TH);
+        if (k < 2) {
+          return <g key={k}>{box(f, { top: '#19233a', left: '#121a2b', right: '#0d1422', stroke: hexA(c, 0.4), rim: hexA(c, 0.9), glow: true })}</g>;
+        }
+        const tf = topFrame(f.top);
+        const p = P(cx, cy, z + TH + 4);
+        /* Turned into the plane of the islands' right-hand faces, so it stands
+           on the layer as an object rather than lying flat and sheared. */
+        const glyph = (fill: string, dx: number, dy: number, glow: boolean) => (
+          <text
+            x={dx}
+            y={dy}
+            textAnchor="middle"
+            fontFamily={labelFamily(false)}
+            fontWeight={800}
+            fontSize={34}
+            fill={fill}
+            filter={glow ? 'url(#fr-glow)' : undefined}
+          >
+            $_
+          </text>
+        );
+        return (
+          <g key={k}>
+            {box(f, { top: '#19233a', left: '#121a2b', right: '#0d1422', stroke: hexA(c, 0.4), rim: hexA(c, 0.9), glow: true })}
+            <g transform={tf.m}>
+              <ellipse cx={tf.w / 2} cy={tf.w / 2} rx={26} ry={26} fill={c} opacity={0.35} filter="url(#fr-b10)" />
+            </g>
+            <g transform={`translate(${p[0]},${p[1]}) matrix(${C30},-0.5,0,1,0,0)`}>
+              {glyph('#5a3510', -2.5, 1.5, false)}
+              {glyph(c, 0, 0, true)}
+            </g>
+          </g>
+        );
+      })}
+    </>
+  );
+};
+
+const networkingArt: ObjectArt = (st, P, plate) => {
+  const { wx: cx, wy: cy, color: c } = st;
+  const h2 = plate.w / 2;
+  const R = 50;
+  const spokes: Pt[] = [[R, 0], [-R, 0], [0, R], [0, -R]];
+  const node = ([dx, dy]: Pt, key: number) => (
+    <g key={key}>
+      {box(faces(P, cx + dx - 10, cy + dy - 10, 2, 20, 20, 16), { top: '#1c2c48', left: '#111a2c', right: '#0c1322', stroke: hexA(c, 0.35), rim: hexA(c, 0.8) })}
+    </g>
+  );
+  const hub = faces(P, cx - 20, cy - 20, 2, 40, 40, 26);
+  const hubTop = topFrame(hub.top);
+  /* Painter's order: the two nodes behind the hub, the hub, then the two in front. */
+  const nodes: Pt[] = [[-R, 0], [0, -R], [R, 0], [0, R]];
+  return (
+    <>
+      {pool(plate, c, 0.14)}
+      <g transform={plate.m} stroke={c} strokeOpacity={0.55} strokeWidth={2}>
+        {spokes.map(([u, v], i) => <line key={i} x1={h2} y1={h2} x2={h2 + u} y2={h2 + v} />)}
+      </g>
+      {nodes.filter(([x, y]) => x + y < 0).map(node)}
+      {box(hub, { top: '#1d2f4e', left: '#122038', right: '#0d1729', stroke: hexA(c, 0.5), rim: hexA(c, 0.95), glow: true })}
+      <g transform={hubTop.m}>
+        <circle cx={20} cy={20} r={6} fill={c} filter="url(#fr-glow)" />
+      </g>
+      {nodes.filter(([x, y]) => x + y >= 0).map((n, i) => node(n, i + 2))}
+    </>
+  );
+};
+
+/** The way out: a lit footprint, a small wireframe box, a shield projected into it. */
+const goalArt: ObjectArt = (st, P, plate) => {
+  const { wx: cx, wy: cy } = st;
+  const G = LIME;
+  const h2 = plate.w / 2;
+  const F = 80;
+  const a = F / 2;
+  const zb = 2;
+  const zt = 112;
+  const V = (sx: number, sy: number, z: number) => P(cx + sx * a, cy + sy * a, z);
+  type Edge = [[number, number, number], [number, number, number]];
+  const back: Edge = [[-1, -1, zb], [-1, -1, zt]];
+  const front: Edge[] = [
+    [[1, -1, zb], [1, -1, zt]], [[-1, 1, zb], [-1, 1, zt]], [[1, 1, zb], [1, 1, zt]],
+    [[-1, -1, zt], [1, -1, zt]], [[-1, -1, zt], [-1, 1, zt]], [[1, -1, zt], [1, 1, zt]], [[-1, 1, zt], [1, 1, zt]],
+  ];
+  const edge = (e: Edge, opacity: number, key: number) => {
+    const p = V(...e[0]);
+    const q = V(...e[1]);
+    return <line key={key} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={G} strokeOpacity={opacity} strokeWidth={1.2} strokeDasharray="4 5" />;
   };
+  const e0 = P(cx, cy, 4);
+  const sc = P(cx, cy, 66);
+  const shield = 'M0,-36 L29,-25 L29,3 C29,21 16,31 0,38 C-16,31 -29,21 -29,3 L-29,-25 Z';
+  return (
+    <>
+      {pool(plate, G, 0.16)}
+      <g transform={plate.m}>
+        <rect x={h2 - a} y={h2 - a} width={F} height={F} fill={G} fillOpacity={0.06} stroke={G} strokeWidth={2} filter="url(#fr-glow)" />
+        {[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v], i) => (
+          <rect key={i} x={h2 + u * a - 4} y={h2 + v * a - 4} width={8} height={8} fill={G} />
+        ))}
+      </g>
+      {edge(back, 0.2, 0)}
+      <polygon
+        points={`${e0[0] - 16},${e0[1]} ${e0[0] + 16},${e0[1]} ${sc[0] + 32},${sc[1] + 14} ${sc[0] - 32},${sc[1] + 14}`}
+        fill="url(#fr-beam)"
+      />
+      <g transform={`translate(${sc[0]},${sc[1] - 4})`}>
+        <ellipse cx={0} cy={0} rx={46} ry={50} fill={G} opacity={0.1} filter="url(#fr-b22)" />
+        <path d={shield} fill="url(#fr-shield)" stroke={G} strokeWidth={2} strokeLinejoin="round" filter="url(#fr-glow)" />
+        <g filter="url(#fr-glow)">
+          <path d="M-6.5,-5 V-11 A6.5,6.5 0 0 1 6.5,-11 V-5" fill="none" stroke="#eaffc4" strokeWidth={3} strokeLinecap="round" />
+          <rect x={-11} y={-5} width={22} height={17} rx={3.5} fill={G} />
+        </g>
+      </g>
+      {front.map((e, i) => edge(e, 0.45, i + 1))}
+    </>
+  );
 };
 
-/* ── Color helpers ── */
-const rgb = (hex: string): [number, number, number] => [
-  parseInt(hex.slice(1, 3), 16),
-  parseInt(hex.slice(3, 5), 16),
-  parseInt(hex.slice(5, 7), 16),
-];
-/** Mix `hex` toward `target` by t (0..1). */
-const blend = (hex: string, target: string, t: number): string => {
-  const a = rgb(hex);
-  const b = rgb(target);
-  const m = (i: number) => Math.round(a[i] + (b[i] - a[i]) * t);
-  return `rgb(${m(0)},${m(1)},${m(2)})`;
+const OBJECTS: Record<StageDef['key'], ObjectArt> = {
+  programming: programmingArt,
+  'operating-systems': osArt,
+  networking: networkingArt,
+  cybersecurity: goalArt,
 };
 
-/* ── 3D extruded emblem seated on the cube's top face ──
- * Dark "obsidian" look: deeply tinted faces (toward near-black) with a graded
- * rim light (bright top edge → dim bottom), a gradient extrusion for real
- * thickness, a soft colored halo, and a neon bloom on the glyph.
- */
-/* The two filters every emblem needs, rendered once for the whole page.
- *
- * They used to live in the scene's own <defs>, which was fine while the scene
- * was the only thing drawing emblems. The phone's list draws them too now, and
- * a filter referenced from a <defs> inside a display:none element is not
- * something to rely on. A zero-sized svg that is always in the document is. */
-const EmblemFilters: React.FC = () => (
+/** One island: slab, progress line on its right-hand face, plate, object. */
+const islandArt = (st: StageView, P: Proj, opts: { halo: boolean; rtl: boolean }) => {
+  const { wx, wy, S, T, color, lit, pct, status } = st;
+  const x0 = wx - S / 2;
+  const y0 = wy - S / 2;
+  const base = faces(P, x0, y0, -T, S, S, T);
+  const side = faceFrame(base.R);
+  const barW = side.w - 36;
+  const fill = (barW * Math.min(pct, 100)) / 100;
+  const inset = 14;
+  const plate = faces(P, x0 + inset, y0 + inset, 0, S - 2 * inset, S - 2 * inset, 2);
+  const tf = topFrame(plate.top);
+  const hc = P(wx, wy, -T / 2);
+  return (
+    <>
+      {opts.halo && (
+        <ellipse cx={hc[0]} cy={hc[1]} rx={S * 0.9} ry={S * 0.5} fill={color} opacity={lit ? 0.06 : 0.025} filter="url(#fr-b40)" pointerEvents="none" />
+      )}
+      {box(base, { top: 'url(#fr-top)', left: 'url(#fr-left)', right: 'url(#fr-right)', stroke: '#26334d', rim: hexA(color, lit ? 0.85 : 0.35), glow: lit })}
+      {status !== 'untracked' && (
+        <g transform={side.m}>
+          <rect x={18} y={T - 13} width={barW} height={3} rx={1.5} fill="#1b2539" />
+          {pct > 0 && (
+            /* Fills from the reading side: from the right in Arabic. */
+            <rect x={opts.rtl ? 18 + barW - fill : 18} y={T - 13} width={fill} height={3} rx={1.5} fill={color} filter="url(#fr-glow)" />
+          )}
+        </g>
+      )}
+      {box(plate, { top: '#182338', left: '#101828', right: '#0c1321' })}
+      <g transform={tf.m}>
+        <rect x={0} y={0} width={tf.w} height={tf.w} fill="none" stroke={color} strokeOpacity={lit ? 0.28 : 0.14} />
+      </g>
+      <g opacity={lit ? 1 : 0.88}>{OBJECTS[st.key](st, P, tf)}</g>
+    </>
+  );
+};
+
+const FLOOR = 120;
+
+/** Soft shadow and coloured light on the ground far below an island. */
+const shadowArt = (st: StageView, P: Proj) => {
+  const k = st.S * 0.4;
+  const q = pts([P(st.wx - k, st.wy - k, -FLOOR), P(st.wx + k, st.wy - k, -FLOOR), P(st.wx + k, st.wy + k, -FLOOR), P(st.wx - k, st.wy + k, -FLOOR)]);
+  return (
+    <>
+      <polygon points={q} fill="#010309" opacity={0.7} filter="url(#fr-b10)" />
+      <polygon points={q} fill={st.color} opacity={st.lit ? 0.1 : 0.05} filter="url(#fr-b22)" />
+    </>
+  );
+};
+
+/** Floating tiles from one island to the next, lit as far as `frac` of the way. */
+const bridgeArt = (a: StageView, b: StageView, P: Proj, frac: number) => {
+  const alongY = a.wx === b.wx;
+  const start = (alongY ? a.wy : a.wx) + a.S / 2 + 14;
+  /* The last tiles run under the next island's back edge, which hides them. */
+  const end = (alongY ? b.wy : b.wx) - b.S / 2 + 4;
+  const step = 24;
+  const ts = 11;
+  const z = -10;
+  const n = Math.floor((end - start) / step) + 1;
+  const litN = Math.round(frac * n);
+  return Array.from({ length: n }, (_, k) => {
+    const pos = start + k * step;
+    const f = alongY ? faces(P, a.wx - ts / 2, pos, z, ts, ts, 3) : faces(P, pos, a.wy - ts / 2, z, ts, ts, 3);
+    const on = k < litN;
+    const head = on && k === litN - 1 && frac < 1;
+    const c = alongY ? P(a.wx, pos + ts / 2, z + 3) : P(pos + ts / 2, a.wy, z + 3);
+    return (
+      <g key={k}>
+        {box(f, on ? { top: LIME, left: '#4f7d07', right: '#3a5c05' } : { top: '#151e31', left: '#0e1525', right: '#0a101b', stroke: '#2a3753' })}
+        {/* Where the learner stopped. */}
+        {head && <ellipse cx={c[0]} cy={c[1]} rx={16} ry={9} fill={LIME} opacity={0.45} filter="url(#fr-b10)" className="motion-safe:animate-pulse" />}
+      </g>
+    );
+  });
+};
+
+/* Filters and gradients, rendered once for the whole page in an svg that is
+ * always in the document, so the scene and the list's miniatures share them. */
+const SceneDefs: React.FC = () => (
   <svg width="0" height="0" className="absolute" aria-hidden focusable="false">
     <defs>
-      <filter id="island-blur" x="-60%" y="-60%" width="220%" height="220%">
-        <feGaussianBlur stdDeviation="9" />
+      <filter id="fr-b10" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="10" /></filter>
+      <filter id="fr-b22" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="22" /></filter>
+      <filter id="fr-b40" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="40" /></filter>
+      <filter id="fr-glow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="2.4" result="b" />
+        <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
       </filter>
-      <filter id="emblem-glow" x="-60%" y="-60%" width="220%" height="220%">
-        <feGaussianBlur stdDeviation="2.6" result="b" />
-        <feMerge>
-          <feMergeNode in="b" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
+      <linearGradient id="fr-top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1a2539" /><stop offset="1" stopColor="#151e30" /></linearGradient>
+      <linearGradient id="fr-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#131c2d" /><stop offset="1" stopColor="#0c121d" /></linearGradient>
+      <linearGradient id="fr-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0f1727" /><stop offset="1" stopColor="#090e17" /></linearGradient>
+      <linearGradient id="fr-beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor={LIME} stopOpacity="0.3" /><stop offset="1" stopColor={LIME} stopOpacity="0" /></linearGradient>
+      <linearGradient id="fr-shield" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={LIME} stopOpacity="0.26" /><stop offset="1" stopColor={LIME} stopOpacity="0.04" /></linearGradient>
     </defs>
   </svg>
 );
 
-/* `ns` namespaces this emblem's gradient ids. The scene and the phone's list
- * are both in the document at once, only one of them with a size, and two
- * <linearGradient> elements sharing an id is a coin toss over which one a
- * url(#…) resolves to. They happen to be identical, which is exactly the kind
- * of accident that stops being true later. */
-const Emblem: React.FC<{ k: string; color: string; ns?: string }> = ({ k, color, ns = '' }) => {
-  const faceA = blend(color, '#0b1220', 0.74); // lit top of the face
-  const faceMid = blend(color, '#070b14', 0.86);
-  const faceB = blend(color, '#04070e', 0.93); // shaded bottom
-  const side = blend(color, '#03050b', 0.94); // extrusion depth (darkest)
-  const sideTop = blend(color, '#0a111e', 0.82); // depth catches a little light up top
-  const rimHi = blend(color, '#ffffff', 0.3); // top edge — bright
-  const rimLo = blend(color, '#0b1220', 0.42); // bottom edge — dim
-  const spec = blend(color, '#ffffff', 0.82); // pale highlights
-  const glyph = blend(color, '#ffffff', 0.42); // glowing accent
-  const faceId = `${ns}face-${k}`;
-  const rimId = `${ns}rim-${k}`;
-  const sideId = `${ns}side-${k}`;
-  const sphId = `${ns}sph-${k}`;
-  const glowId = 'emblem-glow';
-  const dx = 5;
-  const dy = 9;
+/* ── Scene layout ── */
 
+/** The islands' own box in screen units, with the offsets that put it at 0,0. */
+const sceneBox = (mirror: boolean) => {
+  const P0 = makeProj(mirror, 0, 0);
+  const margin = 14;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let bottom = -Infinity;
+  for (const st of STAGES) {
+    const [x, y] = P0(st.wx, st.wy);
+    minX = Math.min(minX, x - st.S * C30);
+    maxX = Math.max(maxX, x + st.S * C30);
+    bottom = Math.max(bottom, y + st.S / 2 + st.T);
+  }
+  /* The monitor on the first island is the tallest thing in the scene. */
+  const top = P0(STAGES[0].wx, STAGES[0].wy)[1] - 150;
+  return { ox: margin - minX, oy: -top, w: maxX - minX + 2 * margin, h: bottom - top + 24 };
+};
+
+const LABEL_W = 240;
+const LABEL_GAP = 22;
+/** Below this the islands get too small to read: the list takes over. */
+const MIN_SCALE = 0.52;
+/** Room left for the app header, page title and strapline when fitting the height. */
+const CHROME_H = 230;
+
+const StageLabel: React.FC<{
+  v: StageView;
+  lang: 'en' | 'ar';
+  side: 'left' | 'right';
+  style: React.CSSProperties;
+  onGo: () => void;
+}> = ({ v, lang, side, style, onGo }) => {
+  const ar = lang === 'ar';
+  const t = {
+    done: ar ? 'مكتملة' : 'Complete',
+    progress: ar ? 'قيد التعلم' : 'In progress',
+    idle: ar ? 'لم تبدأ بعد' : 'Not started',
+    empty: ar ? 'قريباً' : 'Coming soon',
+    cont: ar ? 'تابع التعلم' : 'Continue',
+    start: ar ? 'ابدأ التعلم' : 'Start',
+  };
+  const align = side === 'right' ? 'left' : 'right';
+  const chip = (color: string, text: string, icon?: React.ReactNode) => (
+    <span
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+      style={{ color, borderColor: hexA(color, 0.4), background: hexA(color, 0.1) }}
+    >
+      {icon}
+      {text}
+    </span>
+  );
   return (
-    <g>
-      <defs>
-        <linearGradient id={faceId} x1="0.12" y1="0" x2="0.55" y2="1">
-          <stop offset="0" stopColor={faceA} />
-          <stop offset="0.55" stopColor={faceMid} />
-          <stop offset="1" stopColor={faceB} />
-        </linearGradient>
-        <linearGradient id={rimId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={rimHi} />
-          <stop offset="1" stopColor={rimLo} />
-        </linearGradient>
-        <linearGradient id={sideId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={sideTop} />
-          <stop offset="1" stopColor={side} />
-        </linearGradient>
-        <radialGradient id={sphId} cx="0.36" cy="0.3" r="0.92">
-          <stop offset="0" stopColor={spec} />
-          <stop offset="0.4" stopColor={blend(color, '#0b1220', 0.6)} />
-          <stop offset="1" stopColor={side} />
-        </radialGradient>
-      </defs>
-
-      {/* Neon halo + grounded contact shadow */}
-      <ellipse cx={0} cy={-26} rx={50} ry={44} fill={color} opacity={0.12} filter="url(#island-blur)" />
-      <ellipse cx={0} cy={18} rx={40} ry={9} fill="#03050b" opacity={0.5} filter="url(#island-blur)" />
-
-      {k === 'cybersecurity' && (() => {
-        /* A padlock, not a shield.
-         *
-         * The shield was the one emblem that named a feeling rather than a
-         * thing. Its three neighbours are objects you could pick up: a code
-         * card, a monitor, a cluster of linked nodes. A shield with a tick on
-         * it is a badge saying "secure", and a badge among objects reads as
-         * the odd one out however well it is drawn.
-         *
-         * A lock is the object the other three are about. It also has the one
-         * silhouette in the set you can still name at 35px on a phone, because
-         * the shackle breaks the outline where the others are all square or
-         * round, and it survives being drawn in this chunky extruded style the
-         * way a thin outline glyph would not.
-         *
-         * 80 by 80, which puts it inside the family (the widest of the others
-         * is 96) without the shield's old habit of towering over them.
-         */
-        const shackle =
-          'M-28,-20 L-28,-32 A28,22 0 0 1 28,-32 L28,-20 L16,-20 L16,-32 A16,12 0 0 0 -16,-32 L-16,-20 Z';
-        const shell =
-          'M-30,-20 L30,-20 Q40,-20 40,-10 L40,16 Q40,26 30,26 L-30,26 Q-40,26 -40,16 L-40,-10 Q-40,-20 -30,-20 Z';
-        return (
-          <>
-            {/* Depth first, offset behind the whole silhouette */}
-            <path d={shackle} transform={`translate(${dx},${dy})`} fill={`url(#${sideId})`} />
-            <path d={shell} transform={`translate(${dx},${dy})`} fill={`url(#${sideId})`} />
-
-            {/* The shackle sits behind the shell, so the shell's top edge
-                reads as passing in front of the legs. */}
-            <path
-              d={shackle}
-              fill={`url(#${faceId})`}
-              stroke={`url(#${rimId})`}
-              strokeWidth={2.2}
-              strokeLinejoin="round"
-            />
-            <path
-              d={shell}
-              fill={`url(#${faceId})`}
-              stroke={`url(#${rimId})`}
-              strokeWidth={2.6}
-              strokeLinejoin="round"
-            />
-
-            {/* Light along the shell's top edge and the shackle's crown */}
-            <rect x={-30} y={-16} width={60} height={3} rx={1.5} fill={spec} opacity={0.17} />
-            <path
-              d="M-21,-40 A21,15 0 0 1 21,-40"
-              fill="none"
-              stroke={spec}
-              strokeWidth={2}
-              strokeLinecap="round"
-              opacity={0.26}
-            />
-
-            {/* The seam where a real lock's shell closes, kept clear of the
-                keyhole so it never reads as part of it. */}
-            <path d="M-38,19 L38,19" stroke={rimLo} strokeOpacity={0.45} strokeWidth={1} />
-
-            {/* The keyhole, lit from inside. The one part that is allowed to
-                be the island's own colour at full strength. */}
-            <g filter={`url(#${glowId})`}>
-              <circle cx={0} cy={-4} r={6.4} fill={glyph} />
-              <path d="M-3.4,-1 L3.4,-1 L5.6,13 L-5.6,13 Z" fill={glyph} />
-            </g>
-          </>
-        );
-      })()}
-
-      {k === 'operating-systems' && (
-        <>
-          {/* stand */}
-          <rect x={-11} y={-10} width={22} height={16} fill={`url(#${sideId})`} />
-          <rect x={-30} y={2} width={60} height={10} rx={3} fill={blend(color, '#060a12', 0.84)} />
-          {/* screen depth + face */}
-          <rect x={-48} y={-74} width={96} height={64} rx={9} transform={`translate(${dx},${dy})`} fill={`url(#${sideId})`} />
-          <rect x={-48} y={-74} width={96} height={64} rx={9} fill={`url(#${faceId})`} stroke={`url(#${rimId})`} strokeWidth={2.6} />
-          {/* inset screen */}
-          <rect x={-39} y={-65} width={78} height={46} rx={4} fill="#05080f" opacity={0.8} />
-          <rect x={-39} y={-65} width={78} height={46} rx={4} fill="none" stroke={rimLo} strokeOpacity={0.5} strokeWidth={1} />
-          {/* glowing content */}
-          <g filter={`url(#${glowId})`}>
-            <rect x={-32} y={-57} width={48} height={5.5} rx={2.5} fill={glyph} opacity={0.9} />
-            <rect x={-32} y={-46} width={30} height={5.5} rx={2.5} fill={glyph} opacity={0.5} />
-            <circle cx={24} cy={-31} r={6} fill={glyph} opacity={0.75} />
-          </g>
-          {/* top bezel highlight */}
-          <rect x={-44} y={-71} width={88} height={3} rx={1.5} fill={spec} opacity={0.18} />
-        </>
+    <div className="absolute" style={{ ...style, width: LABEL_W, textAlign: align, transform: 'translateY(-50%)' }}>
+      {/* The mono face goes on the span: index.css aligns any block whose
+          inline style names a monospace font to the left in Arabic. */}
+      <p className="text-[19px] font-extrabold leading-none" style={{ color: v.color, textShadow: `0 0 14px ${hexA(v.color, 0.45)}` }}>
+        <span dir="ltr" style={{ fontFamily: labelFamily(false), letterSpacing: '0.08em' }}>{v.n}</span>
+      </p>
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={onGo}
+          className={`font-bold leading-tight text-[#f3f6ff] transition-colors hover:text-white ${ar ? 'text-[27px]' : 'text-[23px]'}`}
+          style={{ ...displayStyle(ar), textAlign: align }}
+        >
+          {v.title[lang]}
+        </button>
+      </div>
+      {v.status !== 'untracked' && (
+        <div className="mt-3">
+          <span className="inline-flex items-center gap-2.5">
+            {v.status === 'done' && chip(v.color, t.done, <Check size={12} strokeWidth={3} />)}
+            {v.status === 'progress' && (
+              <>
+                {chip(v.color, t.progress)}
+                <span className="relative block h-1 w-[72px] overflow-hidden rounded-full bg-[#1c2740]">
+                  <span className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${v.pct}%`, background: v.color }} />
+                </span>
+                <span className="text-xs text-[#7d8aa5]" style={{ fontFamily: labelFamily(false) }} dir="ltr">
+                  {v.pct}%
+                </span>
+              </>
+            )}
+            {(v.status === 'idle' || v.status === 'empty') && (
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-[#2a3650] bg-[#1c2740]/50 px-2.5 py-0.5 text-xs font-semibold text-[#8b97b1]">
+                {t[v.status]}
+              </span>
+            )}
+          </span>
+        </div>
       )}
-
-      {k === 'programming' && (() => {
-        const card = 'M-48,-58 q0,-12 12,-12 l72,0 q12,0 12,12 l0,46 q0,12 -12,12 l-72,0 q-12,0 -12,-12 Z';
-        return (
-          <>
-            <path d={card} transform={`translate(${dx},${dy})`} fill={`url(#${sideId})`} />
-            <path d={card} fill={`url(#${faceId})`} stroke={`url(#${rimId})`} strokeWidth={2.6} strokeLinejoin="round" />
-            {/* top edge highlight */}
-            <rect x={-40} y={-67} width={80} height={3} rx={1.5} fill={spec} opacity={0.16} />
-            {/* window dots */}
-            <circle cx={-34} cy={-58} r={3} fill={spec} opacity={0.55} />
-            <circle cx={-24} cy={-58} r={3} fill={spec} opacity={0.38} />
-            <circle cx={-14} cy={-58} r={3} fill={spec} opacity={0.26} />
-            {/* </> — glowing neon glyph */}
-            <g filter={`url(#${glowId})`}>
-              <path d="M-12,-40 L-28,-26 L-12,-12" fill="none" stroke={glyph} strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M12,-40 L28,-26 L12,-12" fill="none" stroke={glyph} strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M5,-46 L-5,-6" fill="none" stroke={color} strokeWidth={5.5} strokeLinecap="round" />
-            </g>
-          </>
-        );
-      })()}
-
-      {k === 'networking' && (() => {
-        const nodes: [number, number, number][] = [
-          [0, -32, 15],
-          [-33, -58, 10],
-          [33, -54, 10],
-          [-24, -6, 8],
-          [28, -10, 8],
-        ];
-        const [c0] = nodes;
-        const sphere = (cx: number, cy: number, r: number, key: number) => (
-          <g key={key}>
-            <circle cx={cx + 2} cy={cy + 3} r={r} fill={side} />
-            <circle cx={cx} cy={cy} r={r} fill={`url(#${sphId})`} stroke={`url(#${rimId})`} strokeWidth={1.5} />
-            <circle cx={cx - r * 0.32} cy={cy - r * 0.34} r={r * 0.3} fill={spec} opacity={0.6} />
-          </g>
-        );
-        return (
-          <>
-            {/* glowing mesh links */}
-            <g filter={`url(#${glowId})`}>
-              {nodes.slice(1).map(([x, y], i) => (
-                <line key={`l${i}`} x1={c0[0]} y1={c0[1]} x2={x} y2={y} stroke={color} strokeWidth={2.4} strokeLinecap="round" opacity={0.85} />
-              ))}
-            </g>
-            {nodes.map(([x, y, r], i) => sphere(x, y, r, i))}
-          </>
-        );
-      })()}
-    </g>
+      {v.isCurrent && (
+        <div className="mt-3.5">
+          <button
+            type="button"
+            onClick={onGo}
+            className="rounded-lg px-3.5 py-1.5 text-[13px] font-bold text-[#0d1117] transition hover:brightness-110"
+            style={{ background: v.color }}
+          >
+            {v.status === 'idle' ? t.start : t.cont}
+          </button>
+        </div>
+      )}
+    </div>
   );
 };
 
-const Island: React.FC<{
-  island: IslandDef;
-  pct: number | null;
-  index: number;
-  lang: 'en' | 'ar';
-  onClick: () => void;
-}> = ({ island, pct, index, lang, onClick }) => {
-  const { w, h, d, top, right, left } = cubeFaces(island.scale);
-  const c = island.color;
-  const labelBase = h + d + 36;
-
+/** The same island, alone and small, for the stacked list. */
+const MiniIsland: React.FC<{ v: StageView; rtl: boolean }> = ({ v, rtl }) => {
+  const P = makeProj(false, 0, 0);
+  const local: StageView = { ...v, wx: 0, wy: 0 };
+  const hw = v.S * C30 + 8;
+  const top = -158;
+  const h = v.S / 2 + v.T + 8 - top;
+  const width = 76;
   return (
-    <g transform={`translate(${island.cx}, ${island.cy})`}>
-      <motion.g
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{
-          opacity: { delay: index * 0.04, duration: 0.28, ease: 'easeOut' },
-          scale: { delay: index * 0.04, duration: 0.38, ease: [0.34, 1.3, 0.64, 1] },
-        }}
-        whileHover={{ scale: 1.06 }}
-        style={{ cursor: 'pointer', willChange: 'transform' }}
-        onClick={onClick}
-        role="link"
-        aria-label={island.title[lang]}
-      >
-        {/* Soft glow pooled under the island */}
-        <ellipse cx={0} cy={h + d + 40} rx={w * 0.92} ry={14} fill={c} opacity={0.1} filter="url(#island-blur)" />
-
-        {/* Stray floating shards beneath — sells the "floating land" */}
-        <g opacity={0.85}>
-          <polygon
-            points={`-${w * 0.46},${h + d + 18} -${w * 0.34},${h + d + 11} -${w * 0.22},${h + d + 18} -${w * 0.34},${h + d + 25}`}
-            fill="#141d33"
-            stroke={c}
-            strokeOpacity={0.25}
-            strokeWidth={1}
-          />
-          <polygon
-            points={`${w * 0.38},${h + d + 24} ${w * 0.46},${h + d + 19} ${w * 0.54},${h + d + 24} ${w * 0.46},${h + d + 29}`}
-            fill="#101828"
-            stroke={c}
-            strokeOpacity={0.18}
-            strokeWidth={1}
-          />
-        </g>
-
-        {/* The land cube */}
-        <polygon points={left} fill="#0f1726" stroke="#1f2c45" strokeWidth={1} />
-        <polygon points={right} fill="#141f36" stroke="#23304c" strokeWidth={1} />
-        <polygon points={top} fill="#16223b" />
-        <polygon points={top} fill={c} opacity={island.isGoal ? 0.2 : 0.13} />
-        <polygon points={top} fill="none" stroke={c} strokeOpacity={0.85} strokeWidth={1.6} />
-        {/* Inner top-face contour, like terraced land */}
-        <polygon
-          points={`0,${-h * 0.55} ${w * 0.55},0 0,${h * 0.55} ${-w * 0.55},0`}
-          fill="none"
-          stroke={c}
-          strokeOpacity={0.2}
-          strokeWidth={1}
-          strokeDasharray="4 5"
-        />
-
-        {/* Goal island gets a static beacon ring */}
-        {island.isGoal && (
-          <ellipse cx={0} cy={0} rx={w * 0.82} ry={h * 0.82} fill="none" stroke={c} strokeWidth={1.4} strokeOpacity={0.4} />
-        )}
-
-        {/* 3D emblem seated on the top face */}
-        <g transform={`scale(${island.scale})`}>
-          <Emblem k={island.key} color={c} />
-        </g>
-
-        {/* ── Label stack ── */}
-        {/* The goal carries no step line. Its shield, its ring and the way in
-            below already say what it is, and "THE GOAL" over the top of them
-            was the scene explaining its own picture. The slot is still spent
-            so every title in the scene sits on the same line. */}
-        {!island.isGoal && (
-          <text
-            x={0}
-            y={labelBase}
-            textAnchor="middle"
-            fill={c}
-            fontSize={10.5}
-            fontWeight={700}
-            letterSpacing={labelTracking(lang === 'ar', 2.5)}
-            fontFamily={labelFamily(lang === 'ar')}
-          >
-            {lang === 'ar' ? `المرحلة 0${island.step}` : `STEP 0${island.step}`}
-          </text>
-        )}
-        <text
-          x={0}
-          y={labelBase + 24}
-          textAnchor="middle"
-          fill="#f3f6ff"
-          fontSize={island.isGoal ? 22 : 19}
-          fontWeight={800}
-          fontFamily={displayFamily(lang === 'ar')}
-        >
-          {island.title[lang]}
-        </text>
-        {/* How far in you are. The goal has no track of its own, so it ends
-            at its title: its shield, its ring and the road arriving at it
-            already say it is the way out, and a chip repeating that in words
-            was the scene captioning its own picture. */}
-        {pct !== null && (
-          <g transform={`translate(0, ${labelBase + 40})`}>
-            <rect x={-62} y={0} width={124} height={5} rx={2.5} fill="#1c2740" />
-            <rect x={-62} y={0} width={Math.max(4, 1.24 * pct)} height={5} rx={2.5} fill={c} />
-            <text x={72} y={5.5} fill="#6e7a94" fontSize={10.5} fontFamily="'JetBrains Mono', monospace">
-              {pct}%
-            </text>
-          </g>
-        )}
-
-        {/* Generous invisible hit area. Its reach above the cube scales with
-            the island, so two stops stacked in the column never overlap and
-            steal each other's clicks. */}
-        <rect
-          x={-w - 14}
-          y={-h - 92 * island.scale}
-          width={(w + 14) * 2}
-          height={h + 92 * island.scale + labelBase + 56}
-          fill="transparent"
-        />
-      </motion.g>
-    </g>
+    <svg width={width} height={(width * h) / (hw * 2)} viewBox={`${-hw} ${top} ${hw * 2} ${h}`} className="flex-shrink-0" style={{ direction: 'ltr' }} aria-hidden>
+      {islandArt(local, P, { halo: false, rtl })}
+    </svg>
   );
 };
 
 const FundamentalsRoadmap: React.FC = () => {
   const navigate = useNavigate();
   const { lang } = useLang();
+  const ar = lang === 'ar';
 
   const tracks = getTrackProgress();
-  const pctOf = (key: TrackKey | null): number | null => {
-    if (!key) return null;
-    const t = tracks.find((x) => x.key === key);
-    if (!t || t.total === 0) return 0;
-    return Math.round((t.done / t.total) * 100);
-  };
+  /* The page can open before the lessons arrive: count again once they do. */
+  const [, recount] = useState(0);
+  useEffect(() => {
+    const again = () => recount((n) => n + 1);
+    window.addEventListener(HYDRATED_EVENT, again);
+    return () => window.removeEventListener(HYDRATED_EVENT, again);
+  }, []);
+  /* The status comes from the lesson counts, never from the rounded percentage:
+     200 lessons of 201 rounds to 100, and one of 300 rounds to 0. */
+  const measured = STAGES.map((s) => {
+    const t = tracks.find((x) => x.key === s.trackKey);
+    const total = t?.total ?? 0;
+    const done = t?.done ?? 0;
+    const status: Status = !s.trackKey ? 'untracked' : total === 0 ? 'empty' : done >= total ? 'done' : done > 0 ? 'progress' : 'idle';
+    const pct = status === 'done' ? 100 : status === 'progress' ? Math.min(99, Math.max(1, Math.round((done / total) * 100))) : 0;
+    return { ...s, status, pct };
+  });
+  const currentKey = measured.find((s) => s.status === 'idle' || s.status === 'progress')?.key ?? null;
+  const views: StageView[] = measured.map((s) => {
+    const isCurrent = s.key === currentKey;
+    const lit = s.status === 'done' || s.status === 'progress' || isCurrent || !!s.isGoal;
+    return { ...s, isCurrent, lit };
+  });
+
+  /* The scene is laid out in pixels from the container's own width, so the
+     sidebar being open or collapsed is accounted for without breakpoints. */
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, vh: typeof window === 'undefined' ? 900 : window.innerHeight });
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const read = () => setSize({ w: el.clientWidth, vh: window.innerHeight });
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    window.addEventListener('resize', read);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', read);
+    };
+  }, []);
+
+  const mirror = !ar;
+  const sb = sceneBox(mirror);
+  const fitW = (size.w - 2 * (LABEL_W + LABEL_GAP)) / sb.w;
+  const fitH = (size.vh - CHROME_H) / sb.h;
+  const showScene = size.w > 0 && fitW >= MIN_SCALE;
+  const s = Math.max(MIN_SCALE, Math.min(1, fitW, fitH));
+  const P = makeProj(mirror, sb.ox, sb.oy);
+  const IW = sb.w * s;
+  const IH = sb.h * s;
+  const svgLeft = (size.w - IW) / 2;
+  const centres = views.map((v) => P(v.wx, v.wy)[0]);
+  const colMid = (Math.min(...centres) + Math.max(...centres)) / 2;
+
+  const strapline = ar
+    ? 'ثلاث مراحل، ثم الهدف: الأمن السيبراني 101.'
+    : 'Three stages, then the goal: Cyber Security 101.';
 
   return (
-    <>
-      <EmblemFilters />
+    <div ref={wrapRef}>
+      <SceneDefs />
+      <p className="max-w-md text-sm leading-snug text-[#9aa5bf]">{strapline}</p>
 
-      {/* ── Desktop / tablet: the floating-islands scene ──
-          No frame and no background of its own. A bordered panel made the
-          journey read as one more widget sitting on the page, when it is the
-          page: the sky it floats in belongs to FundamentalsPage and runs the
-          full width behind the heading as well as the road. */}
-      <div className="relative hidden md:block">
-        {/* Strapline. It used to be overlaid to save vertical space, back when
-            the scene was squeezed into the viewport; now that stops alternate
-            lanes, whichever lane sits on the reading side would run straight
-            through it, and which side that is flips in Arabic. Height is no
-            longer scarce, so it simply leads the scene. */}
-        <div className="relative z-10">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00a859]">
-            {lang === 'ar' ? 'المسار' : 'The path'}
-          </p>
-          <p className="mt-1 max-w-md text-sm leading-snug text-[#9aa5bf]">
-            {lang === 'ar'
-              ? 'ثلاث مراحل، ثم الهدف: الأمن السيبراني 101.'
-              : 'Three stages, then the goal: Cyber Security 101.'}
-          </p>
-        </div>
+      {showScene ? (
+        <div className="relative mt-6" style={{ height: IH }}>
+          <div className="absolute top-0" style={{ left: svgLeft, width: IW, height: IH }}>
+            <svg viewBox={`0 0 ${sb.w} ${sb.h}`} width={IW} height={IH} className="block overflow-visible" style={{ direction: 'ltr' }} aria-hidden>
+              {views.map((v) => <g key={`s-${v.key}`}>{shadowArt(v, P)}</g>)}
+              {views.map((v, i) => (
+                <React.Fragment key={v.key}>
+                  <motion.g
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.06, duration: 0.4, ease: 'easeOut' }}
+                    whileHover={{ y: -4 }}
+                    onClick={() => navigate(v.route)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {islandArt(v, P, { halo: true, rtl: ar })}
+                  </motion.g>
+                  {/* The first tile overlaps the island it leaves, so a click goes through it. */}
+                  {i < views.length - 1 && <g pointerEvents="none">{bridgeArt(v, views[i + 1], P, v.pct / 100)}</g>}
+                </React.Fragment>
+              ))}
+            </svg>
+          </div>
 
-        {/* The whole road, in one screen. The height cap is what guarantees it:
-            it leaves room for the app header, the page's own padding, the title
-            and the strapline, and preserveAspectRatio scales the scene to
-            whatever is left. Two stops per row keep that scaling mild enough
-            that the labels survive it. */}
-        <svg
-          viewBox={`0 0 ${SCENE_W} ${SCENE_H}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="relative mx-auto block h-auto w-full max-w-[720px] max-h-[calc(100vh-14rem)]"
-        >
-          {/* Ambient stars, kept off the centre line so they never read as
-              part of the road itself */}
-          {[
-            [34, 52, 1.2], [690, 88, 1], [360, 30, 1.3], [26, 210, 1], [700, 250, 1.2],
-            [364, 176, 1], [44, 380, 1.1], [686, 400, 1.3], [356, 462, 1.4], [22, 540, 1],
-            [696, 560, 1.1], [368, 566, 1], [58, 596, 1.3], [672, 604, 1.2], [352, 300, 1],
-          ].map(([x, y, r], i) => (
-            <circle key={i} cx={x} cy={y} r={r} fill="#3d4f73" opacity={0.5} />
-          ))}
-
-          {/* Climbing trails (drawn under the islands) */}
-          {TRAILS.map((trail) => {
-            const src = ISLANDS.find((i) => i.key === trail.from)!;
-            const done = (pctOf(src.trackKey) ?? 0) >= 100;
-            const stroke = done ? '#00a859' : '#33415e';
-            return (
-              <g key={trail.from}>
-                <path d={trail.d} fill="none" stroke={stroke} strokeWidth={2} strokeDasharray="7 9" strokeLinecap="round" opacity={done ? 0.9 : 0.7} />
-                {done && (
-                  <path d={trail.d} fill="none" stroke="#9fef00" strokeWidth={4} strokeLinecap="round" opacity={0.1} />
-                )}
-              </g>
-            );
+          {views.map((v) => {
+            const [cx, cy] = P(v.wx, v.wy, 0);
+            const hw = v.S * C30;
+            const side = cx > colMid ? 'right' : 'left';
+            const style: React.CSSProperties =
+              side === 'right'
+                ? { left: svgLeft + (cx + hw) * s + LABEL_GAP, top: cy * s }
+                : { right: size.w - (svgLeft + (cx - hw) * s) + LABEL_GAP, top: cy * s };
+            return <StageLabel key={v.key} v={v} lang={lang} side={side} style={style} onGo={() => navigate(v.route)} />;
           })}
-
-          {ISLANDS.map((island, i) => (
-            <Island
-              key={island.key}
-              island={island}
-              pct={pctOf(island.trackKey)}
-              index={i}
-              lang={lang}
-              onClick={() => navigate(island.route)}
-            />
-          ))}
-        </svg>
-      </div>
-
-      {/* ── Mobile: vertical roadmap (same journey, stacked) ── */}
-      <div className="md:hidden space-y-0">
-        {/* The desktop scene carries this as an overlay; mobile has no scene,
-            so it leads the list instead. */}
-        <p className="mb-4 text-sm leading-snug text-[#9aa5bf]">
-          {lang === 'ar'
-            ? 'ثلاث مراحل، ثم الهدف: الأمن السيبراني 101.'
-            : 'Three stages, then the goal: Cyber Security 101.'}
-        </p>
-
-        {ISLANDS.map((island, i) => {
-          const pct = pctOf(island.trackKey);
-          const c = island.color;
-          return (
-            <div key={island.key}>
-              {i > 0 && (
-                <div className="ms-[30px] h-7 border-s-2 border-dashed border-[#33415e]" />
-              )}
+        </div>
+      ) : (
+        /* ── Narrow screens: the same journey, stacked ── */
+        <div className="mt-4">
+          {views.map((v, i) => (
+            <div key={v.key}>
+              {i > 0 && <div className="ms-[36px] h-6 border-s-2 border-dashed border-[#33415e]" />}
               <button
-                onClick={() => navigate(island.route)}
-                className={`w-full flex items-center gap-4 rounded-2xl border p-4 text-start transition-colors ${
-                  island.isGoal
-                    ? 'border-[#00a859]/45 bg-[#00a859]/[0.07]'
-                    : 'border-[#263248] bg-[#121a2a] hover:border-[#354562]'
+                type="button"
+                onClick={() => navigate(v.route)}
+                className={`flex w-full items-center gap-4 rounded-2xl border p-3 text-start transition-colors ${
+                  v.isGoal ? 'border-[#9fef00]/35 bg-[#9fef00]/[0.05]' : 'border-[#263248] bg-[#121a2a] hover:border-[#354562]'
                 }`}
               >
-                {/* Mini land cube, carrying the scene's own emblem.
-                    It used to carry a flat stand-in icon instead, which made
-                    the phone a different drawing of the same four things: the
-                    stage you recognise on a laptop was not the stage you
-                    recognise here. MOBILE_EMBLEM is set so the emblem covers
-                    the same fraction of this smaller face that it covers of
-                    the scene's, so the card is a miniature rather than a
-                    variant. */}
-                <svg width="72" height="69" viewBox="-50 -42 100 96" className="flex-shrink-0">
-                  <polygon points="-34,0 0,20 0,38 -34,18" fill="#0f1726" />
-                  <polygon points="0,20 34,0 34,18 0,38" fill="#141f36" />
-                  <polygon points="0,-20 34,0 0,20 -34,0" fill="#16223b" />
-                  <polygon points="0,-20 34,0 0,20 -34,0" fill={c} opacity={0.16} />
-                  <polygon points="0,-20 34,0 0,20 -34,0" fill="none" stroke={c} strokeWidth={1.4} strokeOpacity={0.85} />
-                  <g transform={`scale(${MOBILE_EMBLEM})`}>
-                    <Emblem k={island.key} color={c} ns="m-" />
-                  </g>
-                </svg>
-
+                <MiniIsland v={v} rtl={ar} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-bold tracking-[0.18em] uppercase" style={{ color: c }} dir="ltr">
-                    {island.isGoal
-                      ? lang === 'ar' ? 'الهدف' : 'THE GOAL'
-                      : lang === 'ar' ? `المرحلة 0${island.step}` : `STEP 0${island.step}`}
+                  <p className="text-[15px] font-extrabold leading-none" style={{ color: v.color, textShadow: `0 0 12px ${hexA(v.color, 0.4)}` }}>
+                    <span dir="ltr" style={{ fontFamily: labelFamily(false), letterSpacing: '0.08em' }}>{v.n}</span>
                   </p>
-                  <p className="text-base font-bold text-[#f3f6ff]">{island.title[lang]}</p>
-                  {pct !== null && (
-                    <div className="mt-2 flex items-center gap-2" dir="ltr">
-                      <div className="h-1.5 flex-1 max-w-[140px] rounded-full bg-[#1c2740] overflow-hidden">
-                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: c }} />
+                  <p className="mt-1.5 text-base font-bold text-[#f3f6ff]" style={displayStyle(ar)}>
+                    {v.title[lang]}
+                  </p>
+                  {v.status === 'empty' ? (
+                    <p className="mt-1.5 text-xs font-semibold text-[#8b97b1]">{ar ? 'قريباً' : 'Coming soon'}</p>
+                  ) : v.status !== 'untracked' && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="relative h-1.5 max-w-[140px] flex-1 overflow-hidden rounded-full bg-[#1c2740]">
+                        <div className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${v.pct}%`, backgroundColor: v.color }} />
                       </div>
-                      <span className="text-[10px] font-semibold text-[#8592ad]">{pct}%</span>
+                      <span className="text-[10px] font-semibold text-[#8592ad]" dir="ltr">
+                        {v.pct}%
+                      </span>
                     </div>
                   )}
                 </div>
                 <ChevronRight size={17} className="flex-shrink-0 text-[#7c8aa6] rtl:rotate-180" />
               </button>
             </div>
-          );
-        })}
-      </div>
-    </>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };
 
