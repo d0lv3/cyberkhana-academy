@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { Types } from 'mongoose';
 import User, { IUser } from '../models/User';
 import Progress from '../models/Progress';
@@ -11,7 +9,7 @@ import ExamAttempt from '../models/ExamAttempt';
 import Certificate from '../models/Certificate';
 import ActivityDay from '../models/ActivityDay';
 import { forgetInAdminLog } from './adminLog';
-import { UPLOADS_DIR } from '../routes/uploads';
+import { removeUpload } from './uploadedFiles';
 import type { ContentBucketKey } from '../types';
 import { isPlainObject, isPublishedItem, type AnyItem } from './contentStatus';
 import { logger } from './logger';
@@ -224,7 +222,9 @@ async function keepOnlyPublished(user: IUser) {
   return { bucketsTrimmed, bucketsRemoved, filesRemoved };
 }
 
-/** Uploaded files a value points at, as paths under UPLOADS_DIR. Stored names
+/** Uploaded files a value points at, as the refs utils/objectStorage.ts uses.
+ *  The address in front varies (this server's, or the public bucket's), but the
+ *  path after it does not. Stored names
  *  are 32 random hex characters and an extension (routes/uploads.ts), so this
  *  cannot match anything else, and nothing it matches can leave the folder. */
 const UPLOAD_PATH = /\/uploads\/((?:lab-resources\/)?[a-f0-9]{32}\.[a-z0-9]{1,8})\b/g;
@@ -251,12 +251,9 @@ async function removeUnusedUploads(candidates: Set<string>, owner: Types.ObjectI
   for (const file of candidates) {
     if (inUse.has(file)) continue;
     try {
-      await fs.promises.unlink(path.join(UPLOADS_DIR, file));
-      removed++;
+      if (await removeUpload(file)) removed++;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        logger.warn('account.upload_remove_failed', { file, error: String(err) });
-      }
+      logger.warn('account.upload_remove_failed', { file, error: String(err) });
     }
   }
   return removed;

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env';
 import { connectDatabase } from './config/database';
 import { logger } from './utils/logger';
+import { authenticate } from './middleware/auth';
 import { apiLimiter, authLimiter, originGuard } from './middleware/security';
 import healthRoutes from './routes/health';
 import authRoutes from './routes/auth';
@@ -16,11 +17,13 @@ import userRoutes from './routes/users';
 import feedbackRoutes from './routes/feedback';
 import adminRoutes from './routes/admin';
 import spotlightRoutes from './routes/spotlight';
-import uploadRoutes, { UPLOADS_DIR, LAB_RESOURCES_DIR } from './routes/uploads';
+import uploadRoutes from './routes/uploads';
 import examRoutes from './routes/exams';
 import certificateRoutes from './routes/certificates';
 import { startDeletionSweep } from './utils/accountDeletion';
 import { restateStaleAccounts } from './utils/xpMigration';
+import { objectStorageEnabled } from './utils/objectStorage';
+import { sendImage, sendLabFile } from './utils/uploadedFiles';
 
 const app = express();
 
@@ -71,43 +74,11 @@ app.use('/api/uploads', uploadRoutes);
 app.use('/api/exams', examRoutes);
 app.use('/api/certificates', certificateRoutes);
 
-/* Lab resources — creator-uploaded files students download to do the work.
- *
- * Registered before the image handler below so it wins on the shared prefix.
- * Everything here is forced to download as an opaque octet-stream: these files
- * come from creators rather than from us, and a document served inline from our
- * own origin can script against it. `attachment` plus `nosniff` means the
- * browser saves the bytes and never interprets them, whatever the extension. */
-app.use(
-  '/uploads/lab-resources',
-  express.static(LAB_RESOURCES_DIR, {
-    immutable: true,
-    maxAge: '365d',
-    index: false,
-    dotfiles: 'deny',
-    setHeaders: (res) => {
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-      res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Content-Disposition', 'attachment');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-    },
-  })
-);
-
-// Uploaded images — immutable random filenames, cache hard. CORP is relaxed
-// here (and only here) so the frontend origin can embed the images.
-app.use(
-  '/uploads',
-  express.static(UPLOADS_DIR, {
-    immutable: true,
-    maxAge: '365d',
-    index: false,
-    dotfiles: 'deny',
-    setHeaders: (res) => {
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    },
-  })
-);
+/* Uploaded files (utils/uploadedFiles.ts). Lab files need a signed-in member;
+   images are public, because lessons embed them. The filename is matched
+   exactly, so an encoded path cannot reach a lab file through the image route. */
+app.get('/uploads/lab-resources/:filename', authenticate, (req, res) => sendLabFile(res, req.params.filename));
+app.get('/uploads/:filename', (req, res, next) => sendImage(req, res).catch(next));
 
 // 404 — no route matched.
 app.use((_req, res) => {
@@ -136,6 +107,7 @@ connectDatabase().then(async () => {
   await restateStaleAccounts().catch((err) => logger.error('xp.restate_all_failed', { error: String(err) }));
   // Carries out deletion requests whose 7 days are up.
   startDeletionSweep();
+  logger.info('storage.ready', { uploads: objectStorageEnabled() ? 'r2' : 'local disk' });
   app.listen(env.port, () => {
     logger.info('server.started', {
       port: env.port,

@@ -2,20 +2,15 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'crypto';
 import path from 'path';
-import fs from 'fs';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { logger } from '../utils/logger';
+import { LAB_RESOURCES_DIR, UPLOADS_DIR, storeUpload } from '../utils/uploadedFiles';
 
 const router = Router();
 
-export const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-/* Lab resources live in their own directory so index.ts can serve them under
- * their own rules: forced download, no sniffing. Images are embedded inline
- * and these never are. */
-export const LAB_RESOURCES_DIR = path.join(UPLOADS_DIR, 'lab-resources');
-if (!fs.existsSync(LAB_RESOURCES_DIR)) fs.mkdirSync(LAB_RESOURCES_DIR, { recursive: true });
+/* multer writes to the uploads folder first; storeUpload then moves the file to
+ * its bucket. Lab files keep their own folder and their own rules: sign-in,
+ * forced download, no sniffing. Images are embedded inline and these never are. */
 
 /* Allowlisted image types only. SVG is deliberately excluded — it can carry
  * scripts and is an XSS vector when served from our origin. The extension is
@@ -47,9 +42,13 @@ const upload = multer({
   },
 });
 
+/** This server's own public address. */
+const publicBase = (req: AuthRequest): string =>
+  process.env.BACKEND_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+
 /* ── POST /api/uploads ── creators/admins only; field name "image". */
 router.post('/', authenticate, requireRole('creator', 'admin'), (req: AuthRequest, res) => {
-  upload.single('image')(req, res, (err: unknown) => {
+  upload.single('image')(req, res, async (err: unknown) => {
     if (err) {
       const message =
         err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
@@ -66,8 +65,14 @@ router.post('/', authenticate, requireRole('creator', 'admin'), (req: AuthReques
     }
 
     // Absolute URL so it can be embedded straight into markdown.
-    const base = process.env.BACKEND_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
-    const url = `${base}/uploads/${req.file.filename}`;
+    let url: string;
+    try {
+      url = await storeUpload(req.file.filename, publicBase(req));
+    } catch (error) {
+      logger.error('upload.store_failed', { file: req.file.filename, error: String(error) });
+      res.status(502).json({ error: 'The image could not be saved. Please try again.' });
+      return;
+    }
 
     logger.info('upload.image', {
       by: String(req.user!._id),
@@ -91,7 +96,7 @@ router.post('/', authenticate, requireRole('creator', 'admin'), (req: AuthReques
  * is still never trusted as a filename — the stored name is random, and only
  * the matched extension from the allowlist is appended.
  *
- * What makes that safe is the serving side: index.ts sends everything under
+ * What makes that safe is the serving side: sendLabFile sends everything under
  * /uploads/lab-resources as an octet-stream attachment with nosniff, so nothing
  * here can execute on our origin whatever it claims to be. HTML and SVG are
  * excluded anyway, as is anything Windows or macOS will run on a double click.
@@ -124,6 +129,8 @@ const labStorage = multer.diskStorage({
 
 const uploadLabResource = multer({
   storage: labStorage,
+  // Browsers send names as UTF-8. multer assumes latin1, which garbles Arabic ones.
+  defParamCharset: 'utf8',
   limits: { fileSize: MAX_LAB_FILE_BYTES, files: 1, fields: 0 },
   fileFilter: (_req, file, cb) => {
     if (labExtension(file.originalname)) cb(null, true);
@@ -133,7 +140,7 @@ const uploadLabResource = multer({
 
 /* ── POST /api/uploads/lab-resource ── creators/admins only; field name "file". */
 router.post('/lab-resource', authenticate, requireRole('creator', 'admin'), (req: AuthRequest, res) => {
-  uploadLabResource.single('file')(req, res, (err: unknown) => {
+  uploadLabResource.single('file')(req, res, async (err: unknown) => {
     if (err) {
       const message =
         err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
@@ -149,8 +156,14 @@ router.post('/lab-resource', authenticate, requireRole('creator', 'admin'), (req
       return;
     }
 
-    const base = process.env.BACKEND_PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
-    const url = `${base}/uploads/lab-resources/${req.file.filename}`;
+    let url: string;
+    try {
+      url = await storeUpload(`lab-resources/${req.file.filename}`, publicBase(req), req.file.originalname);
+    } catch (error) {
+      logger.error('upload.store_failed', { file: req.file.filename, error: String(error) });
+      res.status(502).json({ error: 'The file could not be saved. Please try again.' });
+      return;
+    }
 
     logger.info('upload.lab_resource', {
       by: String(req.user!._id),
@@ -159,7 +172,7 @@ router.post('/lab-resource', authenticate, requireRole('creator', 'admin'), (req
     });
 
     /* The original name comes back so the studio can show it and store it with
-     * the lab. It is display text only and never touches the filesystem. */
+     * the lab. It also names the download, but never touches the filesystem. */
     res.json({
       url,
       name: req.file.originalname,
