@@ -75,8 +75,11 @@ export const CreditGroup: React.FC<{
   lang: 'en' | 'ar';
   /** Each name links to that person's profile (see AuthorChip's `linked`). */
   linked?: boolean;
+  /** For three people or more: how many are named before "and 2 more". A card
+   *  has room for one. */
+  named?: 1 | 2;
   className?: string;
-}> = ({ credits, lang, linked = false, className = '' }) => {
+}> = ({ credits, lang, linked = false, named = 2, className = '' }) => {
   const seen = new Set<string>();
   const people = credits.filter((c) => {
     const key = c.id ?? `name:${c.displayName}`;
@@ -85,6 +88,7 @@ export const CreditGroup: React.FC<{
     return true;
   });
   if (people.length === 0) return null;
+  const everyone = people.map((p) => p.displayName).join(lang === 'ar' ? '، ' : ', ');
 
   const name = (p: ContentCredit) => {
     const to = linked && p.id ? profilePath(p) : null;
@@ -92,34 +96,53 @@ export const CreditGroup: React.FC<{
       <Link
         key={p.id}
         to={to}
-        className="rounded transition-colors hover:text-[#00a859] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50"
+        dir="auto"
+        className="min-w-0 truncate rounded transition-colors hover:text-[#00a859] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50"
       >
         {p.displayName}
       </Link>
     ) : (
-      <span key={p.id ?? p.displayName}>{p.displayName}</span>
+      <span key={p.id ?? p.displayName} dir="auto" className="min-w-0 truncate">
+        {p.displayName}
+      </span>
     );
   };
 
   const and = lang === 'ar' ? 'و' : 'and';
+  const others = people.length - named;
+  const more =
+    lang === 'ar'
+      ? others === 1
+        ? 'وآخر'
+        : others === 2
+          ? 'واثنين آخرين'
+          : `و${others} آخرين`
+      : `and ${others} more`;
+  // Each name is cut at its own end when the line is short, whichever way it
+  // reads, so a Latin name on an Arabic page never loses its first letters.
   const names =
     people.length === 1 ? (
       name(people[0])
     ) : people.length === 2 ? (
       <>
-        {name(people[0])} {and} {name(people[1])}
+        {name(people[0])} <span className="flex-shrink-0">{and}</span> {name(people[1])}
+      </>
+    ) : named === 1 ? (
+      <>
+        {name(people[0])} <span className="flex-shrink-0">{more}</span>
       </>
     ) : (
       <>
-        {name(people[0])}
-        {lang === 'ar' ? '، ' : ', '}
-        {name(people[1])}{' '}
-        {lang === 'ar' ? `و${people.length - 2} آخرين` : `and ${people.length - 2} more`}
+        <span className="flex min-w-0">
+          {name(people[0])}
+          <span className="flex-shrink-0">{lang === 'ar' ? '،' : ','}</span>
+        </span>{' '}
+        {name(people[1])} <span className="flex-shrink-0">{more}</span>
       </>
     );
 
   return (
-    <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
+    <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`} title={everyone}>
       <span className="flex flex-shrink-0 -space-x-1.5 rtl:space-x-reverse">
         {people.slice(0, 3).map((p) => (
           <Avatar
@@ -131,8 +154,33 @@ export const CreditGroup: React.FC<{
           />
         ))}
       </span>
-      <span className="truncate">{names}</span>
+      <span className="flex min-w-0 gap-x-1 whitespace-nowrap">{names}</span>
     </span>
+  );
+};
+
+/** Everyone credited for one item (creditsOf). One author looks as it always
+ *  has. Several share one line on a card. In a header ('sm'), or with `inFull`,
+ *  each is written out as an item of the caller's own wrapping row. */
+export const AuthorCredits: React.FC<
+  Omit<AuthorChipProps, 'credit'> & { credits: ContentCredit[]; lang: 'en' | 'ar'; inFull?: boolean }
+> = ({ credits, lang, size = 'xs', inFull = size === 'sm', showHandle, linked, className = '' }) => {
+  if (credits.length > 1 && !inFull) {
+    return <CreditGroup credits={credits} lang={lang} linked={linked} named={1} className={className} />;
+  }
+  return (
+    <>
+      {credits.map((credit) => (
+        <AuthorChip
+          key={credit.id ?? credit.displayName}
+          credit={credit}
+          size={size}
+          showHandle={showHandle}
+          linked={linked}
+          className={className}
+        />
+      ))}
+    </>
   );
 };
 

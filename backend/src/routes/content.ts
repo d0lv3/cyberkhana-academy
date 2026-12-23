@@ -20,6 +20,15 @@ import { forStudents } from '../utils/redact';
 import { certificateProblem, examProblem } from '../shared/exam';
 import { addedTargets, examGateProblem } from '../utils/examGate';
 import { changeItem, itemKeyOf, itemRevisions } from '../utils/contentStore';
+import {
+  coAuthorIdsIn,
+  coAuthorIdsOf,
+  coAuthorProblem,
+  creditableIds,
+  publicAuthorsFor,
+  settleCoAuthors,
+  type PublicAuthor,
+} from '../utils/credits';
 import builtinAnswers from '../data/builtinAnswerKey.json';
 
 const router = Router();
@@ -147,48 +156,29 @@ function isModeratableItem(item: AnyItem): boolean {
  * read fresh on every request so a renamed creator or a new picture shows up
  * everywhere at once. The credit is never taken from the item itself: items
  * are written by their author, so a stored credit would let anyone sign their
- * work with someone else's name. Only public profile fields leave the server. */
-interface PublicAuthor {
-  id: string;
-  displayName: string;
-  username?: string;
-  avatarUrl?: string;
-}
+ * work with someone else's name. Only public profile fields leave the server.
+ * The people an owner names beside themselves are kept as account ids alone and
+ * credited the same way (utils/credits.ts). */
 
-async function publicAuthorsFor(ownerIds: string[]): Promise<Map<string, PublicAuthor>> {
-  if (ownerIds.length === 0) return new Map();
-  // An owner waiting to be deleted has no profile to link to, so their work
-  // goes out as it will once they are gone: under the name saved on it.
-  const owners = await User.find({ _id: { $in: ownerIds }, deletionScheduledFor: { $exists: false } })
-    .select('displayName username avatarUrl')
-    .lean();
-  return new Map(
-    owners.map((u) => [
-      String(u._id),
-      {
-        id: String(u._id),
-        displayName: u.displayName,
-        ...(u.username ? { username: u.username } : {}),
-        ...(u.avatarUrl ? { avatarUrl: u.avatarUrl } : {}),
-      },
-    ])
-  );
-}
-
-/** A copy of the item with no `_author` of its own. */
+/** A copy of the item with no `_author` or `_coAuthors` of its own. */
 function withoutCredit(item: AnyItem): AnyItem {
-  if (!('_author' in item)) return item;
+  if (!('_author' in item) && !('_coAuthors' in item)) return item;
   const copy = { ...item };
   delete copy._author;
+  delete copy._coAuthors;
   return copy;
 }
 
 /** The item as students receive it: credited to its owner, or to nobody when
  * the owning account no longer exists or is waiting to be deleted (the client
- * then falls back to the name saved on the item). */
-function credited(item: AnyItem, author: PublicAuthor | undefined): AnyItem {
-  const clean = withoutCredit(item);
-  return author ? { ...clean, _author: author } : clean;
+ * then falls back to the name saved on the item), and to everyone named beside
+ * them, when `people` holds their accounts. */
+function credited(item: AnyItem, author: PublicAuthor | undefined, people?: Map<string, PublicAuthor>): AnyItem {
+  const { coAuthorIds: _ids, ...clean } = withoutCredit(item);
+  const others = coAuthorIdsOf(item)
+    .filter((id) => id !== author?.id)
+    .flatMap((id) => people?.get(id) ?? []);
+  return { ...clean, ...(author ? { _author: author } : {}), ...(others.length ? { _coAuthors: others } : {}) };
 }
 
 /** A built-in language's own name/color/description and its visibility are an
@@ -242,6 +232,8 @@ function validateBucketItems(bucket: ContentBucketKey, items: unknown): string |
         return 'A unit lists its lessons as an array of lesson ids';
       }
     }
+    const authors = coAuthorProblem(bucket, item);
+    if (authors) return authors;
   }
 
   const safety = checkSafeJson(items);
@@ -256,14 +248,23 @@ function isBucketKey(value: string): value is ContentBucketKey {
 /* ── GET /api/content/published ──
  * Aggregates PUBLISHED items across every creator. This is what students see;
  * drafts and in-review content never leave their author's account. Every item
- * in the flat buckets carries `_author`, its owner's public credit, and none
- * carries an answer (utils/redact.ts). */
+ * in the flat buckets carries `_author`, its owner's public credit, and
+ * `_coAuthors`, that of anyone named beside them. None carries an answer
+ * (utils/redact.ts). */
 router.get('/published', authenticate, async (_req: AuthRequest, res) => {
   try {
     /* In creation order, as the XP catalog reads them (utils/xpCatalog.ts), so
        where two creators' items collide both sides pick the same one. */
     const docs = await ContentBucket.find({}).sort({ _id: 1 }).lean();
-    const authors = await publicAuthorsFor([...new Set(docs.map((d) => String(d.ownerId)))]);
+    // Everyone who owns something, and everyone named beside them.
+    const authors = await publicAuthorsFor([
+      ...new Set(
+        docs.flatMap((d) => [
+          String(d.ownerId),
+          ...((d.items as AnyItem[]) ?? []).flatMap((i) => coAuthorIdsIn(d.bucket, i)),
+        ])
+      ),
+    ]);
 
     const result: Record<ContentBucketKey, unknown[]> = {
       'networking-lessons': [],
@@ -299,7 +300,7 @@ router.get('/published', authenticate, async (_req: AuthRequest, res) => {
           if (!isPlainObject(patch) || typeof patch.languageSlug !== 'string') continue;
           const publishedModules = (Array.isArray(patch.newModules) ? patch.newModules : [])
             .filter((m): m is AnyItem => isPlainObject(m) && isPublishedItem(m))
-            .map((m) => credited(m, author));
+            .map((m) => credited(m, author, authors));
           const publishedConcepts: Record<string, AnyItem[]> = {};
           if (isPlainObject(patch.newConcepts)) {
             for (const [modSlug, concepts] of Object.entries(patch.newConcepts)) {
@@ -371,7 +372,7 @@ router.get('/published', authenticate, async (_req: AuthRequest, res) => {
         result[doc.bucket].push(
           ...items
             .filter((i) => isPlainObject(i) && isPublishedItem(i))
-            .map((i) => forStudents(doc.bucket, credited(i, author)))
+            .map((i) => forStudents(doc.bucket, credited(i, author, authors)))
         );
       }
     }
@@ -463,13 +464,15 @@ router.put('/:bucket/item', authenticate, requireRole('creator', 'admin'), itemB
   }
 
   // Credit is assigned on the way out; a stored copy would only go stale.
-  const clean = withoutCredit(incoming);
-  const key = itemKeyOf(bucket, clean) as string;
+  const uncredited = withoutCredit(incoming);
+  const key = itemKeyOf(bucket, uncredited) as string;
 
   try {
+    const creditable = await creditableIds(coAuthorIdsIn(bucket, uncredited));
     const outcome = await changeItem<{ status: number; body: Record<string, unknown> }>(
       { ownerId: req.user!._id as mongoose.Types.ObjectId, bucket, key, savedBy: req.user!._id as mongoose.Types.ObjectId },
       ({ item: before, revision, items }) => {
+        const clean = settleCoAuthors(bucket, uncredited, { before, ownerId: String(req.user!._id), creditable });
         /* Already saved: the answer to an earlier try never arrived. */
         if (before && JSON.stringify(before) === JSON.stringify(clean)) return { item: clean };
         if (revision !== baseRevision) {
@@ -670,6 +673,7 @@ router.patch(
     }
 
     try {
+      const creditable = await creditableIds(coAuthorIdsIn(bucket, item));
       const outcome = await changeItem<{ status: number; body: Record<string, unknown> }>(
         { ownerId, bucket, key: item.id, savedBy: req.user!._id as mongoose.Types.ObjectId },
         ({ item: before, revision }) => {
@@ -685,7 +689,7 @@ router.patch(
               logger.info('exam.targets_set', { by: String(req.user!._id), owner: ownerId, pathId: item.id, targets });
             }
           }
-          return { item: withoutCredit(item) };
+          return { item: settleCoAuthors(bucket, withoutCredit(item), { before, ownerId, creditable }) };
         }
       );
       if ('refused' in outcome) {
@@ -883,6 +887,12 @@ router.patch(
     res.status(400).json({ error: safety.reason ?? 'Unsafe payload' });
     return;
   }
+  // A module is credited like any other item; the patch around it is not.
+  const authors = kind === 'module' ? coAuthorProblem('programming-patches', { newModules: [item] }) : null;
+  if (authors) {
+    res.status(400).json({ error: authors });
+    return;
+  }
   if (!canWriteBucket(req.user!, 'programming-patches')) {
     res.status(403).json({ error: 'You do not have permission to author this content type' });
     return;
@@ -894,6 +904,7 @@ router.patch(
 
   try {
     const refuse = (status: number, error: string) => ({ refuse: { status, body: { error } } });
+    const creditable = await creditableIds(kind === 'module' ? coAuthorIdsOf(item) : []);
     const outcome = await changeItem<{ status: number; body: Record<string, unknown> }>(
       { ownerId, bucket: 'programming-patches', key: languageSlug, savedBy: req.user!._id as mongoose.Types.ObjectId },
       ({ item: before, revision }) => {
@@ -921,7 +932,7 @@ router.patch(
           if (idx < 0 || !list) return refuse(404, 'Concept not found');
           list[idx] = item;
         }
-        return { item: patch };
+        return { item: settleCoAuthors('programming-patches', patch, { before, ownerId, creditable }) };
       }
     );
     if ('refused' in outcome) {

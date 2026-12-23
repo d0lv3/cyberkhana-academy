@@ -4,7 +4,7 @@ import { BookOpen, Trophy, Youtube, Check, ChevronDown, PlayCircle } from 'lucid
 import Button from '../../components/ui/EnhancedButton';
 import PageHeader from '../../components/ui/PageHeader';
 import EmptyState from '../../components/ui/EmptyState';
-import AuthorChip from '../../components/ui/AuthorChip';
+import { AuthorCredits } from '../../components/ui/AuthorChip';
 import ModuleActionButton from '../../components/fundamentals/ModuleActionButton';
 import { useLang } from '../../contexts/LangContext';
 import { getLanguage } from '../../data/programming';
@@ -12,7 +12,7 @@ import { courseSteps, stepPath } from '../../data/programming/courseMap';
 import type { ProgrammingConcept } from '../../data/programming';
 import { useProgrammingDone } from '../../hooks/useCourseProgress';
 import { conceptXp, languageXp } from '../../services/xpService';
-import { creditOf, type ContentCredit } from '../../services/creatorTypes';
+import { creditsOf, type ContentCredit } from '../../services/creatorTypes';
 
 /* ─── A language's course map ───
  *
@@ -35,9 +35,9 @@ const shortTitle = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max 
 
 /** Credit is shown for modules a creator added. Built-in courses carry no
  *  author of their own, and "by CyberKhana" on every row would be noise. */
-function creatorCredit(item: unknown): ContentCredit | null {
+function creatorCredits(item: unknown): ContentCredit[] | null {
   const it = (item ?? {}) as { _author?: unknown; authorName?: unknown };
-  return it._author || it.authorName ? creditOf(item) : null;
+  return it._author || it.authorName ? creditsOf(item) : null;
 }
 
 /** The mark beside a step: a tick when done, a green ring on the step to take
@@ -252,7 +252,7 @@ const ProgrammingLanguagePage: React.FC = () => {
           const lessons = concepts.filter((c) => c.type !== 'challenge').length;
           const challengeCount = concepts.length - lessons;
           const firstOpenStep = concepts.find((c) => !done.has(c.id))?.id ?? null;
-          const credit = creatorCredit(mod);
+          const credits = creatorCredits(mod);
           const last = i === language.modules.length - 1;
           const panelId = `module-steps-${mod.id}`;
 
@@ -316,7 +316,7 @@ const ProgrammingLanguagePage: React.FC = () => {
                           <Youtube size={13} /> {ar ? 'فيديو' : 'Video'}
                         </span>
                       )}
-                      {credit && <AuthorChip credit={credit} className="text-[#aab3c7]" />}
+                      {credits && <AuthorCredits credits={credits} lang={lang} inFull className="text-[#aab3c7]" />}
                     </span>
                     {/* Only the step to take next is outlined in a strip, so the
                         path has one green mark saying where you are. An opened

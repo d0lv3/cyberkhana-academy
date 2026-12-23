@@ -4,10 +4,10 @@ import ImageCard from '../ui/ImageCard';
 import { Clock, Activity, Check } from 'lucide-react';
 import CardArt from './CardArt';
 import { coverImageSrc } from '../../data/fundamentalsData';
-import AuthorChip from '../ui/AuthorChip';
+import { AuthorCredits } from '../ui/AuthorChip';
 import { useLang } from '../../contexts/LangContext';
 import { simulationStepCount, type NetworkingLesson } from '../network-sim/types';
-import { creditOf } from '../../services/creatorTypes';
+import { creditsOf } from '../../services/creatorTypes';
 
 const ACCENT = '#60a5fa';
 
@@ -108,8 +108,9 @@ const NetworkingLessonCard: React.FC<NetworkingLessonCardProps> = ({
             </span>
           )}
         </div>
-        <AuthorChip
-          credit={creditOf(lesson)}
+        <AuthorCredits
+          credits={creditsOf(lesson)}
+          lang={lang}
           className="mt-2 max-w-full text-[11px] font-medium text-[#aab3c7]"
         />
       </div>

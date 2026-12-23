@@ -53,6 +53,9 @@ export interface CreatorMeta {
   status: ContentStatus;
   /** Display name of the creator who authored this */
   authorName: string;
+  /** The accounts of the people it was made with, in the order they are shown
+   *  after its owner. Credit only: it gives nobody the right to edit. */
+  coAuthorIds?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -62,7 +65,8 @@ export interface CreatorMeta {
  * the server adds `_author` to every published item as it sends it, read
  * fresh from that account, and never stores it. `authorName` is only the name
  * saved on the item when it was first written, kept as the fallback for
- * built-in content and for an account that no longer exists. */
+ * built-in content and for an account that no longer exists. The people named
+ * in `coAuthorIds` come the same way, as `_coAuthors`. */
 export interface PublicAuthor {
   /** The owning account. */
   id: string;
@@ -81,28 +85,42 @@ export interface ContentCredit {
   avatarUrl?: string;
 }
 
-/** The credit to show for any content item: the owning account when the
- *  server supplied one, else the name saved on the item, else CyberKhana. */
+/** An account's credit, or null when there is no name to show. */
+function accountCredit(a: Partial<PublicAuthor> | null | undefined): ContentCredit | null {
+  if (!a || typeof a.displayName !== 'string' || !a.displayName) return null;
+  return {
+    displayName: a.displayName,
+    id: typeof a.id === 'string' ? a.id : undefined,
+    username: typeof a.username === 'string' && a.username ? a.username : undefined,
+    avatarUrl: typeof a.avatarUrl === 'string' && a.avatarUrl ? a.avatarUrl : undefined,
+  };
+}
+
+/** The first author of any content item: the owning account when the server
+ *  supplied one, else the name saved on the item, else CyberKhana. */
 export function creditOf(item: unknown): ContentCredit {
   const it = (item ?? {}) as {
     _author?: Partial<PublicAuthor>;
     authorName?: unknown;
     author?: unknown;
   };
-  const a = it._author;
-  if (a && typeof a.displayName === 'string' && a.displayName) {
-    return {
-      displayName: a.displayName,
-      id: typeof a.id === 'string' ? a.id : undefined,
-      username: typeof a.username === 'string' && a.username ? a.username : undefined,
-      avatarUrl: typeof a.avatarUrl === 'string' && a.avatarUrl ? a.avatarUrl : undefined,
-    };
-  }
+  const owner = accountCredit(it._author);
+  if (owner) return owner;
   const saved =
     (typeof it.authorName === 'string' && it.authorName) ||
     (typeof it.author === 'string' && it.author) ||
     'CyberKhana';
   return { displayName: saved };
+}
+
+/** Everyone to credit for an item, its owner first. Never empty. */
+export function creditsOf(item: unknown): ContentCredit[] {
+  const first = creditOf(item);
+  const named = (item as { _coAuthors?: unknown } | null | undefined)?._coAuthors;
+  const others = (Array.isArray(named) ? named : [])
+    .map((a) => accountCredit(a as Partial<PublicAuthor>))
+    .filter((c): c is ContentCredit => !!c && c.id !== first.id);
+  return [first, ...others];
 }
 
 /* ── Networking ── */

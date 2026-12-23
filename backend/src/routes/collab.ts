@@ -12,6 +12,7 @@ import {
   type CreatorPermission,
 } from '../types';
 import { logger } from '../utils/logger';
+import { MAX_CO_AUTHORS, publicAuthorsFor } from '../utils/credits';
 
 const router = Router();
 
@@ -217,6 +218,48 @@ router.delete('/grants/:id', authenticate, requireRole('creator', 'admin'), asyn
   } catch (err) {
     logger.error('collab.grant_revoke_failed', { error: String(err) });
     res.status(500).json({ error: 'Could not revoke this share' });
+  }
+});
+
+/* ── GET /api/collab/authors ── the people named on a piece of content.
+ *
+ * `?username=` finds one creator to name as an author. Like sharing, it only
+ * confirms a name the caller already typed, so it is no directory. `?ids=`
+ * gives the public credit of people already named, for the studio to show: the
+ * same fields their published work carries. */
+router.get('/authors', authenticate, requireRole('creator', 'admin'), async (req: AuthRequest, res) => {
+  const { username, ids } = req.query;
+  try {
+    if (typeof ids === 'string') {
+      // The owner is looked up along with the people named beside them.
+      const wanted = [...new Set(ids.split(','))].filter((id) => /^[a-f0-9]{24}$/.test(id)).slice(0, MAX_CO_AUTHORS + 1);
+      res.json({ authors: [...(await publicAuthorsFor(wanted)).values()] });
+      return;
+    }
+
+    const handle = typeof username === 'string' ? username.trim().toLowerCase().replace(/^@/, '') : '';
+    if (!/^[a-z0-9_]{3,20}$/.test(handle)) {
+      res.status(400).json({ error: 'That is not a valid username', code: 'INVALID_USERNAME' });
+      return;
+    }
+    const person = await User.findOne({ username: handle, isBanned: false, deletionScheduledFor: { $exists: false } })
+      .select('displayName role')
+      .lean();
+    if (!person) {
+      res.status(404).json({ error: `No user found with the username "${handle}"`, code: 'NOT_FOUND' });
+      return;
+    }
+    if (person.role !== 'creator' && person.role !== 'admin') {
+      res.status(403).json({
+        error: `${person.displayName} is not a creator yet, so they cannot be named as an author.`,
+        code: 'NOT_A_CREATOR',
+      });
+      return;
+    }
+    res.json({ authors: [...(await publicAuthorsFor([String(person._id)])).values()] });
+  } catch (err) {
+    logger.error('collab.authors_failed', { error: String(err) });
+    res.status(500).json({ error: 'Could not look up authors' });
   }
 });
 

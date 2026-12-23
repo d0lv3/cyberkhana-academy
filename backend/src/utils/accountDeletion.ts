@@ -9,6 +9,7 @@ import ExamAttempt from '../models/ExamAttempt';
 import Certificate from '../models/Certificate';
 import ActivityDay from '../models/ActivityDay';
 import { forgetInAdminLog } from './adminLog';
+import { forgetCoAuthor } from './credits';
 import { removeUpload } from './uploadedFiles';
 import type { ContentBucketKey } from '../types';
 import { isPlainObject, isPublishedItem, type AnyItem } from './contentStatus';
@@ -136,6 +137,9 @@ export async function purgeAccount(user: IUser, cause: DeletionCause, by?: strin
 
   const content = await keepOnlyPublished(user);
 
+  // Other people's work they were named on no longer names them.
+  const creditsRemoved = await forgetCoAuthor(userId);
+
   await User.deleteOne({ _id: userId });
 
   logger.warn('account.deleted', {
@@ -147,6 +151,7 @@ export async function purgeAccount(user: IUser, cause: DeletionCause, by?: strin
     certificatesRemoved: certificates.deletedCount,
     feedbackAnonymised: answers.length,
     grantsRemoved: grants.deletedCount,
+    creditsRemoved,
     ...content,
   });
 }

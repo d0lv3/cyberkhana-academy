@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import Button from '../../components/ui/EnhancedButton';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
-import AuthorChip from '../../components/ui/AuthorChip';
-import { creditOf } from '../../services/creatorTypes';
+import { AuthorCredits } from '../../components/ui/AuthorChip';
+import { creditsOf } from '../../services/creatorTypes';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
 import ProgressBar from '../../components/ui/ProgressBar';
 import ModuleActionButton from '../../components/fundamentals/ModuleActionButton';
@@ -249,8 +249,9 @@ const ModuleOverviewPage: React.FC = () => {
 
               <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#8592ad]">
                 <span>{ar ? 'بقلم' : 'By'}</span>
-                <AuthorChip
-                  credit={creditOf(mod)}
+                <AuthorCredits
+                  credits={creditsOf(mod)}
+                  lang={lang}
                   size="sm"
                   showHandle
                   linked

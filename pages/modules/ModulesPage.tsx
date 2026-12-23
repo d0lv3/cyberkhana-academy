@@ -13,6 +13,7 @@ import {
   type FundamentalModule,
   type ModuleDomain,
 } from '../../data/fundamentalsData';
+import { creditsOf } from '../../services/creatorTypes';
 import type { Difficulty } from '../../types';
 
 const selectCls =
@@ -59,7 +60,7 @@ const ModulesPage: React.FC = () => {
           mod.title.ar,
           mod.description.en,
           mod.description.ar,
-          mod.author,
+          ...creditsOf(mod).map((c) => c.displayName),
           ...mod.tags,
         ]
           .join(' ')

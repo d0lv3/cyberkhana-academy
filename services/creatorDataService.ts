@@ -29,15 +29,18 @@ import { queueContentChanges } from './syncService';
 import { readContent, writeContent } from './contentStore';
 import { delegatedBase, rememberRevisions, rememberSaved, type OwnedRevision } from './delegatedRevisions';
 import { api } from './api';
+import { authorsById } from './authors';
 
 const readStorage = readContent;
 
-/** A copy without `_author`. Credit is the server's to assign as content goes
- *  out, so it is never written back: a stored copy would only go stale. */
+/** A copy without `_author` and `_coAuthors`. Credit is the server's to assign
+ *  as content goes out, so it is never written back: a stored copy would only
+ *  go stale. */
 function withoutCredit<T>(item: T): T {
-  if (!item || typeof item !== 'object' || !('_author' in item)) return item;
+  if (!item || typeof item !== 'object' || !('_author' in item || '_coAuthors' in item)) return item;
   const copy = { ...(item as Record<string, unknown>) };
   delete copy._author;
+  delete copy._coAuthors;
   return copy as T;
 }
 
@@ -60,6 +63,13 @@ export function setOwnAuthor(author: PublicAuthor | null): void {
   ownAuthor = author;
 }
 
+/** What one of my own items is credited with: me, then whoever I named on it.
+ *  `published` is the same item as the server last sent it out. */
+function ownCredit(item: object, published: unknown) {
+  const others = authorsById((item as Partial<CreatorMeta>).coAuthorIds, (published as { _coAuthors?: PublicAuthor[] } | undefined)?._coAuthors);
+  return { ...(ownAuthor ? { _author: ownAuthor } : {}), ...(others.length ? { _coAuthors: others } : {}) };
+}
+
 /* ── Published cache: everyone's published content, hydrated from the
  * server. Own items always win on id collisions (e.g. freshly edited). ── */
 
@@ -69,8 +79,10 @@ function readPublishedCache<T extends { id?: string }>(key: string): T[] {
 
 function mergeWithPublishedCache<T extends { id: string }>(own: T[], cacheKey: string): T[] {
   const ownIds = new Set(own.map((item) => item.id));
-  const remote = readPublishedCache<T>(cacheKey).filter((item) => !ownIds.has(item.id));
-  const mine = ownAuthor ? own.map((item) => ({ ...item, _author: ownAuthor })) : own;
+  const published = readPublishedCache<T>(cacheKey);
+  const remote = published.filter((item) => !ownIds.has(item.id));
+  const live = new Map(published.map((item) => [item.id, item]));
+  const mine = own.map((item) => ({ ...item, ...ownCredit(item, live.get(item.id)) }));
   return [...mine, ...remote];
 }
 
@@ -421,6 +433,8 @@ function getAllVisiblePatches(): ProgrammingPatch[] {
       target.languageHidden = patch.languageHidden;
     }
     const ownModuleIds = new Set(target.newModules.map((m) => m.id));
+    const live = new Map((patch.newModules ?? []).map((m) => [m.id, m]));
+    target.newModules = target.newModules.map((m) => ({ ...m, ...ownCredit(m, live.get(m.id)) }));
     target.newModules.push(...(patch.newModules ?? []).filter((m) => !ownModuleIds.has(m.id)));
     for (const [slug, concepts] of Object.entries(patch.newConcepts ?? {})) {
       const ownList = target.newConcepts[slug] ?? [];

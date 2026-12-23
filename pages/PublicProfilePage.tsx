@@ -27,7 +27,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLang } from '../contexts/LangContext';
 import { ApiError } from '../services/api';
 import { fetchPublicProfile, type PublicProfile } from '../services/profiles';
-import { creditOf } from '../services/creatorTypes';
+import { creditsOf } from '../services/creatorTypes';
 import { getNetworkingLessons } from '../data/networking';
 import { getMergedFundamentalModules } from '../data/fundamentalsData';
 import {
@@ -102,11 +102,12 @@ const PublicProfilePage: React.FC = () => {
   const isMe = !!profile && !!user && profile.id === user._id;
 
   /* What they have published, from the public content already on this device.
-     Credit comes from the owning account (creditOf), so this is their work,
+     Credit comes from the accounts behind it (creditsOf), its owner or anyone
+     the owner named beside them, so this is their work,
      whatever name is typed into an item. */
   const published = useMemo(() => {
     if (!profile) return { lessons: [], units: [], modules: [], paths: [] };
-    const mine = (item: unknown) => creditOf(item).id === profile.id;
+    const mine = (item: unknown) => creditsOf(item).some((c) => c.id === profile.id);
     return {
       lessons: getNetworkingLessons().filter(mine),
       units: getPublishedNetworkingUnits().filter(mine),

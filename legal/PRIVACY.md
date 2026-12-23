@@ -1,8 +1,8 @@
 # CyberKhana Academy — Privacy Policy
 
 **Applies to:** academy.cyberkhana.tech (the "Academy")
-**Last updated:** 28 November 2026
-**Effective from:** 28 November 2026
+**Last updated:** 23 December 2026
+**Effective from:** 23 December 2026
 
 ---
 
@@ -224,6 +224,12 @@ instead of leaving feedback.
 Content you publish as a creator is visible to everyone, credited to your
 account: your display name, username and picture appear beside it and link to
 your profile.
+
+Another creator can name you as an author of something you made together. Your
+display name, username and picture then appear beside it too, and it can be
+listed on your public profile. Being named does not let you edit it. If you do
+not want to be named, ask that creator or us to take you off. If you delete
+your account, you are taken off everything you were named on.
 
 ## 6. Who we share it with
 

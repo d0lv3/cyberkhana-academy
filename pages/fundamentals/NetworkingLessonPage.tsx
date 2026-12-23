@@ -21,8 +21,8 @@ import CourseViewerSidebar, { type SidebarModule } from '../../components/Course
 import { NetworkSimulator } from '../../components/network-sim';
 import { hasSimulation, tFor, type NetworkingLesson } from '../../components/network-sim/types';
 import Button from '../../components/ui/EnhancedButton';
-import AuthorChip from '../../components/ui/AuthorChip';
-import { creditOf } from '../../services/creatorTypes';
+import { AuthorCredits } from '../../components/ui/AuthorChip';
+import { creditsOf } from '../../services/creatorTypes';
 import ResizeHandle from '../../components/ui/ResizeHandle';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
 import LessonQuiz from '../../components/ui/LessonQuiz';
@@ -407,8 +407,9 @@ const NetworkingLessonPage: React.FC = () => {
                 )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#8592ad]">
                   <span className="text-[#8592ad]">{ar ? 'بقلم' : 'Written by'}</span>
-                  <AuthorChip
-                    credit={creditOf(lesson)}
+                  <AuthorCredits
+                    credits={creditsOf(lesson)}
+                    lang={lang}
                     size="sm"
                     showHandle
                     linked

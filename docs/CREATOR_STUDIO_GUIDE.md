@@ -308,7 +308,7 @@ The difference is only *where they surface* (see §9).
 | Est. Hours | ✅ | Shown on the tile |
 | Accent color | ✅ | Tints the tile's fallback background when no cover image is set |
 | Cover Image | optional | Upload a PNG/JPEG/WebP/GIF (max **2 MB**). Fills the square module tile; without one the tile falls back to an accent-tinted gradient |
-| Author | ✅ | Display name |
+| Authors | auto | You are always the first author, under your account's name and picture. Add up to 9 more people who made it with you by their username; each must be a creator or an admin. Everyone named appears on the module's card and page, and it is listed on each one's profile (programming modules are not listed on profiles). This is credit only: to let someone edit the module, use **Share** on the list page. Programming modules, networking lessons and networking units have the same field |
 | Tags | optional | |
 | "Also show on Modules page" | OS modules only | Toggle to surface the OS module in the Modules hub too |
 

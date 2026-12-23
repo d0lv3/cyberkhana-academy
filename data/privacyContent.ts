@@ -27,8 +27,8 @@ import type { BilingualDoc } from './legalTypes';
 export const PRIVACY: BilingualDoc = {
   en: {
     title: 'Privacy Policy',
-    updated: '28 November 2026',
-    version: '2026-11-28',
+    updated: '23 December 2026',
+    version: '2026-12-23',
     intro:
       'This policy explains what CyberKhana Academy collects, what we do with it, and what you can ask us to do about it.',
     callout: {
@@ -155,6 +155,7 @@ export const PRIVACY: BilingualDoc = {
           'Visible to anyone with the link: a certificate is a public page. When you claim a certificate it gets a page of its own, and anyone you give the link to can open it, signed in to the Academy or not. That is what lets an employer check it. The page shows the name you had printed, your username, your university if you asked for it to be printed, the path and its steps, when you finished it, when the certificate was issued, and whether it has been withdrawn. It does not show your score, and nothing on it leads to the rest of your account. Nobody is given the link but you.',
           'Never shown to other members: your email address, your country, your language setting, the Google account you sign in with, when you last signed in or were last active, which days you used the Academy, whether your account is suspended, whether you have asked for it to be deleted, and your learning record beyond your XP, your level and the certificates you hold. Your exam attempts and scores can be seen by administrators, and so can when you last signed in and when you were last active, and the changes administrators have made to your account. The creator of a path sees only totals for its exam, such as how many people passed, never who.',
           'Content you publish as a creator is visible to everyone, credited to your account: your display name, username and picture appear beside it and link to your profile.',
+          'Another creator can name you as an author of something you made together. Your display name, username and picture then appear beside it too, and it can be listed on your public profile. Being named does not let you edit it. If you do not want to be named, ask that creator or us to take you off. If you delete your account, you are taken off everything you were named on.',
         ],
       },
       {
@@ -268,8 +269,8 @@ export const PRIVACY: BilingualDoc = {
 
   ar: {
     title: 'سياسة الخصوصية',
-    updated: '٢٨ تشرين الثاني/نوفمبر ٢٠٢٦',
-    version: '2026-11-28',
+    updated: '٢٣ كانون الأول/ديسمبر ٢٠٢٦',
+    version: '2026-12-23',
     intro:
       'تشرح هذه السياسة ما تجمعه أكاديمية سايبر خانة، وما نفعله به، وما يمكنك أن تطلب منا فعله بشأنه.',
     callout: {
@@ -394,6 +395,7 @@ export const PRIVACY: BilingualDoc = {
           'ويظهر لكل مَن يملك الرابط: الشهادة صفحة علنية. عندما تطلب شهادة تصير لها صفحة خاصة، ويستطيع كل من تعطيه رابطها أن يفتحها، سواء سجّل الدخول إلى الأكاديمية أم لا. وهذا ما يتيح لجهة العمل التحقق منها. تعرض الصفحة الاسم الذي طلبت طباعته، واسم المستخدم، وجامعتك إن طلبت طباعتها، والمسار وخطواته، ومتى أنهيته، ومتى صدرت الشهادة، وما إذا كانت قد سُحبت. ولا تعرض درجتك، ولا يقود شيء فيها إلى بقية حسابك. ولا يُعطى الرابط لأحد سواك.',
           'ولا يظهر للأعضاء الآخرين أبدًا: بريدك الإلكتروني، وبلدك، وإعداد لغتك، وحساب Google الذي تسجّل الدخول به، ووقت آخر تسجيل دخول لك وآخر نشاط لك، والأيام التي استخدمت فيها الأكاديمية، وما إذا كان حسابك معلَّقًا، وما إذا كنت قد طلبت حذفه، وسجلّ تعلّمك فيما عدا نقاط خبرتك ومستواك والشهادات التي تحملها. أما محاولاتك في الاختبارات ودرجاتك فيستطيع المشرفون رؤيتها، وكذلك وقت آخر تسجيل دخول لك وآخر نشاط لك، والتغييرات التي أجراها المشرفون على حسابك. ولا يرى كاتب المسار عن اختباره إلا الأعداد الإجمالية، كعدد الناجحين، لا أسماءهم.',
           'والمحتوى الذي تنشره كمُنشِئ مرئي للجميع، ويُنسب إلى حسابك: يظهر بجانبه اسمك المعروض واسم المستخدم وصورتك، مع رابط إلى ملفك.',
+          'ويستطيع مُنشِئ آخر أن يذكرك مؤلفًا لمحتوى أعددتماه معًا، فيظهر بجانبه اسمك المعروض واسم المستخدم وصورتك أيضًا، وقد يُدرج في ملفك العام. ولا يمنحك ذلك صلاحية تعديله. إن لم ترغب في أن يُذكر اسمك، فاطلب من ذلك المُنشِئ أو منّا إزالته. وإن حذفت حسابك، أُزيل اسمك من كل محتوى ذُكرت فيه.',
         ],
       },
       {

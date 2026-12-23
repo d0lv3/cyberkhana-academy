@@ -6,12 +6,12 @@ import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/EnhancedButton';
 import ModuleCard from '../../components/fundamentals/ModuleCard';
 import NetworkingLessonCard from '../../components/fundamentals/NetworkingLessonCard';
-import AuthorChip, { CreditGroup } from '../../components/ui/AuthorChip';
+import { AuthorCredits, CreditGroup } from '../../components/ui/AuthorChip';
 import { useLang } from '../../contexts/LangContext';
 import { getNetworkingPath, type NetworkingUnitStop } from '../../data/networking';
 import { getFundamentalsByCategory } from '../../data/fundamentalsData';
 import { useNetworkingDone } from '../../hooks/useCourseProgress';
-import { creditOf } from '../../services/creatorTypes';
+import { creditsOf } from '../../services/creatorTypes';
 import type { NetworkingLesson } from '../../components/network-sim/types';
 
 /* ── The lesson grid ──
@@ -79,12 +79,11 @@ const NetworkingPage: React.FC = () => {
     const { unit, lessons } = stop;
     const finished = lessons.filter((l) => done.has(l.id)).length;
     const pct = Math.round((finished / lessons.length) * 100);
-    const lessonCredits = lessons.map(creditOf);
-    const arranger = creditOf(unit);
-    // The unit's own author is credited separately only when they wrote none
+    const lessonCredits = lessons.flatMap(creditsOf);
+    // The unit's own authors are credited separately only when they wrote none
     // of its lessons; otherwise they are already in the list.
-    const arrangerWroteNone = !lessonCredits.some((c) =>
-      c.id && arranger.id ? c.id === arranger.id : c.displayName === arranger.displayName
+    const arrangers = creditsOf(unit).filter(
+      (a) => !lessonCredits.some((c) => (c.id && a.id ? c.id === a.id : c.displayName === a.displayName))
     );
 
     return (
@@ -110,12 +109,12 @@ const NetworkingPage: React.FC = () => {
               {ar ? 'بقلم' : 'by'}
               <CreditGroup credits={lessonCredits} lang={lang} linked className="text-[#aab3c7]" />
             </span>
-            {arrangerWroteNone && (
+            {arrangers.length > 0 && (
               <>
                 <span aria-hidden>·</span>
-                <span className="inline-flex min-w-0 items-center gap-1.5">
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                   {ar ? 'ترتيب' : 'arranged by'}
-                  <AuthorChip credit={arranger} linked className="text-[#aab3c7]" />
+                  <AuthorCredits credits={arrangers} lang={lang} inFull linked className="text-[#aab3c7]" />
                 </span>
               </>
             )}

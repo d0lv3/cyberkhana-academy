@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import ImageCard from '../ui/ImageCard';
 import { Clock, Layers, FileText, Video } from 'lucide-react';
 import DifficultyBadge from '../ui/DifficultyBadge';
-import AuthorChip from '../ui/AuthorChip';
+import { AuthorCredits } from '../ui/AuthorChip';
 import { useLang } from '../../contexts/LangContext';
 import { MODULE_DOMAIN_META, moduleDomain, coverImageSrc, modulePath, type FundamentalModule } from '../../data/fundamentalsData';
-import { creditOf } from '../../services/creatorTypes';
+import { creditsOf } from '../../services/creatorTypes';
 import { moduleText } from '../../services/contentLang';
 import ModuleLanguageBadge from './ModuleLanguageBadge';
 
@@ -94,8 +94,9 @@ const ModuleCard: React.FC<ModuleCardProps> = ({ module: mod }) => {
           </span>
           <ModuleLanguageBadge module={mod} compact />
         </div>
-        <AuthorChip
-          credit={creditOf(mod)}
+        <AuthorCredits
+          credits={creditsOf(mod)}
+          lang={lang}
           className="mt-2 max-w-full text-[11px] font-medium text-[#aab3c7]"
         />
       </div>

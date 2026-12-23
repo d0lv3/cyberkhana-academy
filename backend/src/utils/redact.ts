@@ -83,8 +83,10 @@ function pathItem(item: AnyItem): AnyItem {
   return info ? { ...rest, examInfo: info } : rest;
 }
 
-/** An item of a flat bucket, ready for the published feed. */
-export function forStudents(bucket: string, item: AnyItem): AnyItem {
+/** An item of a flat bucket, ready for the published feed. Its co-authors go
+ *  out as `_coAuthors`, their public credit, and never as bare account ids. */
+export function forStudents(bucket: string, stored: AnyItem): AnyItem {
+  const { coAuthorIds: _ids, ...item } = stored;
   if (bucket === 'paths') return pathItem(item);
   if (bucket === 'os-modules' || bucket === 'standalone-modules') return moduleItem(item);
   if (bucket === 'networking-lessons' && 'quiz' in item) return { ...item, quiz: quiz(item.quiz) };
