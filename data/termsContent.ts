@@ -12,12 +12,12 @@
 import type { BilingualDoc } from './legalTypes';
 
 /** Must match CURRENT_TERMS_VERSION in backend/src/config/legal.ts. */
-export const TERMS_VERSION = '2026-10-06';
+export const TERMS_VERSION = '2026-12-24';
 
 export const TERMS: BilingualDoc = {
   en: {
     title: 'Terms of Service',
-    updated: '6 October 2026',
+    updated: '24 December 2026',
     version: TERMS_VERSION,
     intro:
       'These Terms govern your use of CyberKhana Academy at academy.cyberkhana.tech (the "Academy"). By signing in or using the Academy, you agree to them.',
@@ -102,8 +102,9 @@ export const TERMS: BilingualDoc = {
         h: 'Other things you must not do',
         body: ['You also agree not to:'],
         list: [
-          'harass, threaten, bully or abuse anyone, or post hateful, discriminatory, sexual or violent content, including in feedback and profile fields;',
+          'harass, threaten, bully or abuse anyone, or post hateful, discriminatory, sexual or violent content, including in feedback, profile fields and profile pictures;',
           'pretend to be someone else, a creator, or CyberKhana;',
+          'use a photo of someone else as your profile picture without their permission;',
           'put links on your profile that lead to malware, phishing or anything else these Terms forbid, or to accounts that are not yours;',
           'scrape the Academy, or point automated tools at it;',
           'copy our lessons, modules or paths and republish them elsewhere;',
@@ -164,7 +165,7 @@ export const TERMS: BilingualDoc = {
       {
         h: 'Content you post',
         body: [
-          'This covers feedback, ratings and profile fields, including the links on your profile. Creators have their own, fuller obligations in the Creator Agreement.',
+          'This covers feedback, ratings and profile fields, including your profile picture and the links on your profile. Creators have their own, fuller obligations in the Creator Agreement.',
           'Feedback is not anonymous. When you rate or comment on a lesson, your name goes with it, and the creators and administrators of the Academy can see it. Write accordingly — useful and honest is welcome, abusive is not.',
           'You keep ownership of what you post, and you give us permission to store and display it so the Academy works. You are responsible for it, and it must not break the rules above.',
           'We can moderate. We may edit, hide or delete anything that breaks these Terms, without notice where there is a risk of harm.',
@@ -199,7 +200,7 @@ export const TERMS: BilingualDoc = {
         body: [
           'We may suspend, ban or delete your account, remove XP, or restrict what you can do, if you break these Terms, if we believe your behaviour puts other users or the Academy at risk, or if the law requires it. We may also delete an account that is a duplicate, is fake, or belongs to someone who is not allowed to use the Academy. Deleting an account is permanent: it takes effect straight away and cannot be undone.',
           'For minor problems we will normally warn you first. For anything involving abuse, another person’s data, or real harm, we may act immediately and without warning.',
-          'We may also remove content — lessons, uploads, feedback or profile text — that breaks these Terms, and withdraw creator access from someone who misuses it, without ending their student account.',
+          'We may also remove content (lessons, uploads, feedback, profile text or a profile picture) that breaks these Terms, and withdraw creator access from someone who misuses it, without ending their student account.',
           'You can delete your account yourself, at any time, from your profile page. It is deleted 7 days after you ask, unless you sign in again before then, which cancels the request; after that it cannot be recovered. If you cannot sign in, ask us at support@cyberkhana.tech. What happens to your data when an account is deleted, and what survives, is set out in the Privacy Policy.',
         ],
       },
@@ -271,7 +272,7 @@ export const TERMS: BilingualDoc = {
 
   ar: {
     title: 'شروط الخدمة',
-    updated: '٦ تشرين الأول/أكتوبر ٢٠٢٦',
+    updated: '٢٤ كانون الأول/ديسمبر ٢٠٢٦',
     version: TERMS_VERSION,
     intro:
       'تحكم هذه الشروط استخدامك لأكاديمية سايبر خانة على academy.cyberkhana.tech («الأكاديمية»). وبتسجيل دخولك أو استخدامك للأكاديمية، فإنك توافق عليها.',
@@ -356,8 +357,9 @@ export const TERMS: BilingualDoc = {
         h: 'أمور أخرى ممنوعة',
         body: ['توافق كذلك على ألّا:'],
         list: [
-          'تتحرّش بأحد أو تهدّده أو تسيء إليه، أو تنشر محتوى يحضّ على الكراهية أو التمييز أو محتوى جنسيًا أو عنيفًا، بما في ذلك في التقييمات وحقول الملف الشخصي؛',
+          'تتحرّش بأحد أو تهدّده أو تسيء إليه، أو تنشر محتوى يحضّ على الكراهية أو التمييز أو محتوى جنسيًا أو عنيفًا، بما في ذلك في التقييمات وحقول الملف الشخصي والصورة الشخصية؛',
           'تنتحل شخصية شخص آخر أو مُنشِئ محتوى أو سايبر خانة؛',
+          'تستخدم صورة شخص آخر صورةً شخصية لك دون إذنه؛',
           'تضع في ملفك الشخصي روابط تقود إلى برمجيات خبيثة أو تصيّد احتيالي أو أي شيء آخر تمنعه هذه الشروط، أو إلى حسابات لا تخصّك؛',
           'تسحب بيانات الأكاديمية آليًا أو توجّه إليها أدوات مؤتمتة؛',
           'تنسخ دروسنا أو وحداتنا أو مساراتنا وتعيد نشرها في مكان آخر؛',
@@ -418,7 +420,7 @@ export const TERMS: BilingualDoc = {
       {
         h: 'المحتوى الذي تنشره',
         body: [
-          'يشمل هذا التقييمات والتعليقات وحقول الملف الشخصي، ومنها الروابط في ملفك. أما المُنشِئون فلهم التزامات أوسع في اتفاقية المُنشِئ.',
+          'يشمل هذا التقييمات والتعليقات وحقول الملف الشخصي، ومنها صورتك الشخصية والروابط في ملفك. أما المُنشِئون فلهم التزامات أوسع في اتفاقية المُنشِئ.',
           'التقييمات ليست مجهولة المصدر. فعندما تقيّم درسًا أو تعلّق عليه، يُرفق اسمك بذلك، ويستطيع مُنشِئو المحتوى ومشرفو الأكاديمية رؤيته. فاكتب على هذا الأساس — المفيد والصريح مرحّب به، والمسيء لا.',
           'تحتفظ بملكية ما تنشره، وتمنحنا إذنًا بتخزينه وعرضه لتعمل الأكاديمية. وأنت مسؤول عنه، ويجب ألّا يخالف القواعد أعلاه.',
           'ويمكننا الإشراف على المحتوى. فقد نعدّل أو نخفي أو نحذف أي شيء يخالف هذه الشروط، ودون إشعار مسبق إذا كان هناك خطر ضرر.',
@@ -453,7 +455,7 @@ export const TERMS: BilingualDoc = {
         body: [
           'يجوز لنا تعليق حسابك أو حظره أو حذفه، أو خصم نقاط خبرة، أو تقييد ما يمكنك فعله، إذا خالفت هذه الشروط، أو إذا رأينا أن سلوكك يعرّض مستخدمين آخرين أو الأكاديمية للخطر، أو إذا اقتضى القانون ذلك. وقد نحذف كذلك حسابًا مكرّرًا أو مزيّفًا، أو حسابًا يعود إلى شخص لا يُسمح له باستخدام الأكاديمية. وحذف الحساب نهائي: يسري فورًا ولا يمكن التراجع عنه.',
           'وفي المخالفات البسيطة سننبّهك أولًا عادةً. أما في أي أمر يتعلق بالإساءة أو ببيانات شخص آخر أو بضرر حقيقي، فقد نتصرّف فورًا ودون إنذار.',
-          'ويجوز لنا أيضًا حذف محتوى — دروس أو ملفات مرفوعة أو تقييمات أو نصوص ملف شخصي — يخالف هذه الشروط، وسحب صلاحية الإنشاء ممن يسيء استخدامها، دون إنهاء حسابه كطالب.',
+          'ويجوز لنا أيضًا حذف محتوى يخالف هذه الشروط، من دروس أو ملفات مرفوعة أو تقييمات أو نصوص ملف شخصي أو صورة شخصية، وسحب صلاحية الإنشاء ممن يسيء استخدامها، دون إنهاء حسابه كطالب.',
           'ويمكنك حذف حسابك بنفسك في أي وقت من صفحة ملفك الشخصي. ويُحذف بعد ٧ أيام من طلبك، ما لم تسجّل الدخول مجددًا قبل ذلك، فتسجيل الدخول يلغي الطلب؛ وبعد انقضائها لا يمكن استرجاعه. وإذا لم تتمكن من تسجيل الدخول، فاطلب ذلك منا على support@cyberkhana.tech. وما يحدث لبياناتك عند حذف الحساب، وما يبقى منها، مبيّن في سياسة الخصوصية.',
         ],
       },

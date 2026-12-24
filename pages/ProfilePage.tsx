@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import { useLang } from '../contexts/LangContext';
 import UniversityPicker from '../components/university/UniversityPicker';
 import Avatar from '../components/ui/Avatar';
 import AvatarPicker from '../components/account/AvatarPicker';
+import { isUploadedPicture, pictureProblem } from '../services/avatarImage';
 import SocialLinksRow, { SocialIcon } from '../components/profile/SocialLinks';
 import { MyCertificates } from '../components/profile/CertificateList';
 import { universityLabel } from '../data/iraqUniversities';
@@ -82,7 +83,7 @@ const Section: React.FC<{
 );
 
 const ProfilePage: React.FC = () => {
-  const { user, updateUsername, updateProfile, logout, requestAccountDeletion } = useAuth();
+  const { user, updateUsername, updateProfile, uploadPicture, logout, requestAccountDeletion } = useAuth();
   const { t, lang, setLang } = useLang();
   const navigate = useNavigate();
   const ar = lang === 'ar';
@@ -101,6 +102,12 @@ const ProfilePage: React.FC = () => {
     socials: emptySocials(),
   });
   const [saving, setSaving] = useState(false);
+  /* A photo cropped but not sent yet. The form shows it by its object URL, and
+     Save uploads it if it is still the one picked. */
+  const [newPhoto, setNewPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  useEffect(() => () => { if (newPhoto) URL.revokeObjectURL(newPhoto.url); }, [newPhoto]);
+  /** How much of it has gone up, in percent, while it is going. */
+  const [sent, setSent] = useState<number | null>(null);
   /* The handle is the only field the server can refuse (it must be unique), so
      its rejection has to land on the field rather than as a page-level error. */
   const [handleError, setHandleError] = useState<string | null>(null);
@@ -135,6 +142,7 @@ const ProfilePage: React.FC = () => {
 
   const startEdit = () => {
     setForm(current);
+    setNewPhoto(null);
     setHandleError(null);
     setSaveError(null);
     setEditing(true);
@@ -197,6 +205,24 @@ const ProfilePage: React.FC = () => {
       }
     }
 
+    /* Then a new photo, which is on the account as soon as it is up. The form
+       takes its real address, so a retry after this never sends it twice. */
+    let avatarUrl = form.avatarUrl;
+    if (newPhoto && avatarUrl === newPhoto.url) {
+      setSent(0);
+      try {
+        avatarUrl = await uploadPicture(newPhoto.blob, (part) => setSent(Math.round(part * 100)));
+      } catch (err) {
+        setSaveError(pictureProblem(err)[lang]);
+        setSaving(false);
+        return;
+      } finally {
+        setSent(null);
+      }
+      set('avatarUrl', avatarUrl);
+      setNewPhoto(null);
+    }
+
     /* The rest in one request, waited for: links can be refused, and the
        server hands them back normalised, which is what the view should show. */
     try {
@@ -204,7 +230,7 @@ const ProfilePage: React.FC = () => {
         displayName: form.displayName.trim(),
         bio: form.bio.trim(),
         university: form.university.trim(),
-        avatarUrl: form.avatarUrl,
+        avatarUrl,
         showBio: form.showBio,
         socials: form.socials,
       });
@@ -337,12 +363,18 @@ const ProfilePage: React.FC = () => {
               <Section
                 icon={ImagePlus}
                 title={ar ? 'الصورة' : 'Picture'}
-                hint={ar ? 'اختر صورة أو أحد الرموز.' : 'Pick your photo or one of the built-in icons.'}
+                hint={ar ? 'ارفع صورة أو اختر أحد الرموز.' : 'Upload a photo or pick one of the built-in icons.'}
               >
                 <AvatarPicker
                   value={form.avatarUrl}
                   onChange={(v) => set('avatarUrl', v)}
                   googlePhotoUrl={user.googlePhotoUrl}
+                  uploadedUrl={newPhoto?.url ?? (isUploadedPicture(user.avatarUrl) ? user.avatarUrl : undefined)}
+                  onPhoto={(blob) => {
+                    const url = URL.createObjectURL(blob);
+                    setNewPhoto({ blob, url });
+                    set('avatarUrl', url);
+                  }}
                   displayName={form.displayName || user.displayName}
                   lang={lang}
                 />
@@ -511,7 +543,7 @@ const ProfilePage: React.FC = () => {
               </Section>
 
               {saveError && (
-                <p className="mb-3 flex items-center gap-1.5 text-sm text-[#ff6b6b]">
+                <p role="alert" className="mb-3 flex items-center gap-1.5 text-sm text-[#ff6b6b]">
                   <AlertCircle size={14} className="flex-shrink-0" /> {saveError}
                 </p>
               )}
@@ -526,7 +558,15 @@ const ProfilePage: React.FC = () => {
                   disabled={!dirty || blocked || saving}
                   leftIcon={saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                 >
-                  {saving ? (ar ? 'جارٍ الحفظ...' : 'Saving…') : t('profile.save')}
+                  {sent !== null ? (
+                    <>
+                      {ar ? 'جارٍ رفع الصورة' : 'Uploading photo'} <span dir="ltr">{sent}%</span>
+                    </>
+                  ) : saving ? (
+                    ar ? 'جارٍ الحفظ...' : 'Saving…'
+                  ) : (
+                    t('profile.save')
+                  )}
                 </Button>
                 <Button
                   variant="outline"

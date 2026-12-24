@@ -14,6 +14,7 @@ import { logger } from '../utils/logger';
 import { effectivePermissions } from '../types';
 import { isSocialPlatform, normalizeSocial, publicSocials } from '../utils/socials';
 import { isStreakGoal } from '../shared/streak';
+import { chooseAvatar, mayChooseAvatar } from '../utils/avatars';
 import { scheduleDeletion, settleDeletionAtSignIn } from '../utils/accountDeletion';
 
 import {
@@ -246,18 +247,11 @@ const profileSchema = z
       .regex(/^[A-Za-z0-9_]+$/, 'Letters, numbers and underscores only')
       .optional(),
     bio: z.string().max(500).optional(),
-    /* Either a built-in avatar id, an https photo URL, or '' to go back to the
-     * initial. The shape is checked here because this field is rendered as an
-     * <img src> for every member on the leaderboard — an unconstrained string
-     * would let one account put an arbitrary URL in front of everyone else. */
-    avatarUrl: z
-      .string()
-      .max(512)
-      .refine(
-        (v) => v === '' || /^avatar:[a-z0-9-]{1,40}$/.test(v) || /^https:\/\/\S+$/.test(v),
-        'Must be a built-in avatar or an https URL'
-      )
-      .optional(),
+    /* What they already show, a built-in avatar id, their own Google photo, or
+     * '' for the initial. Checked against the account below (mayChooseAvatar),
+     * because this is rendered as an <img src> for every member on the
+     * leaderboard. A picture of their own comes through POST /uploads/avatar. */
+    avatarUrl: z.string().max(512).optional(),
     university: z.string().max(120).optional(),
     country: z.string().max(80).optional(),
     preferredLang: z.enum(['en', 'ar']).optional(),
@@ -289,7 +283,15 @@ router.patch('/profile', authenticate, async (req: AuthRequest, res) => {
     return;
   }
 
-  const { username, socials, ...rest } = parsed.data;
+  const { username, socials, avatarUrl, ...rest } = parsed.data;
+
+  /* The form sends the picture back with everything else, so what is already
+     there is no change, whatever it is. */
+  const newAvatar = avatarUrl === (req.user!.avatarUrl ?? '') ? undefined : avatarUrl;
+  if (newAvatar !== undefined && !mayChooseAvatar(req.user!, newAvatar)) {
+    res.status(400).json({ error: 'Pick one of the pictures offered, or upload your own' });
+    return;
+  }
 
   /* Social links: each one normalised, or the whole update refused with the
      reason for the first field that fails, so nothing half-saves. Platforms
@@ -331,14 +333,12 @@ router.patch('/profile', authenticate, async (req: AuthRequest, res) => {
 
   try {
     Object.assign(req.user!, rest);
-    // '' is how the client says "remove my picture". Clear the path outright
-    // rather than storing an empty string, so `avatarUrl` is either a real
-    // value or absent — never a third, falsy-but-present state to reason about.
-    if (rest.avatarUrl === '') req.user!.set('avatarUrl', undefined);
     if (nextSocials !== undefined) {
       req.user!.set('socials', Object.keys(nextSocials).length ? nextSocials : undefined);
     }
     await req.user!.save();
+    // Last, because letting go of an uploaded picture deletes it.
+    if (newAvatar !== undefined) await chooseAvatar(req.user!, newAvatar);
     res.json({ user: publicUser(req.user!) });
   } catch (err) {
     // A racing request can still win the unique index between our check and

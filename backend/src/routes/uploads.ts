@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import path from 'path';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { logger } from '../utils/logger';
+import { AvatarProblem, MAX_AVATAR_BYTES, makeAvatar, uploadAvatar } from '../utils/avatars';
 import { LAB_RESOURCES_DIR, UPLOADS_DIR, storeUpload } from '../utils/uploadedFiles';
 
 const router = Router();
@@ -179,6 +181,58 @@ router.post('/lab-resource', authenticate, requireRole('creator', 'admin'), (req
       kind: labExtension(req.file.originalname) ?? '',
       bytes: req.file.size,
     });
+  });
+});
+
+/* ── Profile pictures ──────────────────────────────────────────────────────
+ *
+ * Open to every member, unlike the two above, and always about the account that
+ * is signed in: the request names nobody. What arrives is held in memory and
+ * never written down. utils/avatars.ts makes the picture that is stored. */
+const receiveAvatar = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AVATAR_BYTES, files: 1, fields: 0 },
+});
+
+const avatarLimiter = rateLimit({
+  windowMs: 10 * 60_000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => String((req as AuthRequest).user?._id ?? 'anonymous'),
+  message: { error: 'Too many pictures in a short time. Try again in a few minutes.', code: 'RATE_LIMITED' },
+});
+
+/* ── POST /api/uploads/avatar ── field name "picture". Stores it, shows it on
+ * the member's account and deletes the one it replaces. Taking a picture down
+ * is PATCH /api/auth/profile, with the other choices. */
+router.post('/avatar', authenticate, avatarLimiter, (req: AuthRequest, res) => {
+  receiveAvatar.single('picture')(req, res, async (err: unknown) => {
+    if (err) {
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({ error: 'Picture too large (max 2 MB)', code: 'AVATAR_TOO_LARGE' });
+      } else {
+        res.status(400).json({ error: 'Upload failed', code: 'AVATAR_FAILED' });
+      }
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: 'No picture provided (field name: picture)', code: 'AVATAR_FAILED' });
+      return;
+    }
+    try {
+      const picture = await makeAvatar(req.file.buffer);
+      const avatarUrl = await uploadAvatar(req.user!, picture, publicBase(req));
+      logger.info('upload.avatar', { by: String(req.user!._id), bytes: picture.length });
+      res.json({ avatarUrl });
+    } catch (error) {
+      if (error instanceof AvatarProblem) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      logger.error('upload.avatar_failed', { by: String(req.user!._id), error: String(error) });
+      res.status(502).json({ error: 'The picture could not be saved. Please try again.', code: 'AVATAR_FAILED' });
+    }
   });
 });
 

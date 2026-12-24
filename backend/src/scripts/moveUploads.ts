@@ -25,7 +25,7 @@ const deleteLocal = process.argv.includes('--delete-local');
 
 /** Exactly what routes/uploads.ts writes. Anything else is reported and left alone,
  *  so nothing unexpected can end up in the public bucket. */
-const OURS = /^(?:[a-f0-9]{32}\.(?:png|jpg|webp|gif)|lab-resources\/[a-f0-9]{32}\.[a-z0-9]{1,8})$/;
+const OURS = /^(?:(?:avatars\/)?[a-f0-9]{32}\.(?:png|jpg|webp|gif)|lab-resources\/[a-f0-9]{32}\.[a-z0-9]{1,8})$/;
 
 async function md5Of(file: string): Promise<string> {
   const hash = crypto.createHash('md5');

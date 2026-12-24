@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Search, RefreshCw, Ban, RotateCcw, KeyRound, Check, Trophy, Trash2, Clock, Award } from 'lucide-react';
+import { Users, Search, RefreshCw, Ban, RotateCcw, KeyRound, Check, Trophy, Trash2, Clock, Award, ImageOff } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import Avatar from '../../components/ui/Avatar';
@@ -212,6 +212,31 @@ const MembersPage: React.FC = () => {
       );
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Ban update failed');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const removePicture = async (target: AdminUser) => {
+    const ok = await confirmDialog({
+      title: ar ? `إزالة صورة ${target.displayName}؟` : `Remove ${target.displayName}'s picture?`,
+      message: ar
+        ? 'سيظهر الحرف الأول من اسمه بدلًا منها. ويمكنه اختيار صورة أخرى بعد ذلك.'
+        : 'The first letter of their name shows instead. They can choose another picture afterwards.',
+      confirmLabel: ar ? 'إزالة الصورة' : 'Remove picture',
+      cancelLabel: ar ? 'إلغاء' : 'Cancel',
+    });
+    if (!ok) return;
+    setSavingId(target.id);
+    try {
+      const { user: updated } = await api.delete<{ user: AdminUser }>(`/admin/users/${target.id}/picture`);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      toast(
+        'success',
+        ar ? `أُزيلت صورة ${updated.displayName}.` : `${updated.displayName}'s picture was removed.`
+      );
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Could not remove this picture');
     } finally {
       setSavingId(null);
     }
@@ -599,6 +624,19 @@ const MembersPage: React.FC = () => {
                       }`}
                     >
                       <KeyRound size={13} />
+                    </button>
+                  )}
+
+                  {/* take down a photo. Built-in avatars have nothing to take down. */}
+                  {/^https?:/.test(u.avatarUrl ?? '') && (
+                    <button
+                      onClick={() => void removePicture(u)}
+                      disabled={savingId === u.id}
+                      aria-label={ar ? 'إزالة الصورة' : 'Remove picture'}
+                      title={ar ? 'إزالة الصورة' : 'Remove picture'}
+                      className="w-8 h-8 touch:w-11 touch:h-11 rounded-lg border border-[#263248] flex items-center justify-center flex-shrink-0 text-[#8592ad] transition-all hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 disabled:opacity-30"
+                    >
+                      <ImageOff size={13} />
                     </button>
                   )}
 

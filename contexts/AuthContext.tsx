@@ -85,6 +85,10 @@ interface AuthContextType {
   /** Save profile fields and wait for the server's answer, adopting the user
    *  it returns (social links come back normalised). Throws on refusal. */
   updateProfile: (patch: ProfilePatch) => Promise<void>;
+  /** Upload a new profile picture and show it. `onProgress` hears how much has
+   *  been sent, from 0 to 1. Resolves to its address; throws if it was refused,
+   *  leaving the picture as it was. */
+  uploadPicture: (picture: Blob, onProgress: (sent: number) => void) => Promise<string>;
   /** Ask for this account to be deleted. On success the member is signed out
    *  (the server has already ended every session) and a notice says when.
    *  Throws with the server's reason, leaving the session as it was. */
@@ -105,6 +109,7 @@ const AuthContext = createContext<AuthContextType>({
   updateUser: () => {},
   updateUsername: async () => {},
   updateProfile: async () => {},
+  uploadPicture: async () => '',
   requestAccountDeletion: async () => {},
   accountNotice: null,
   dismissAccountNotice: () => {},
@@ -337,6 +342,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(mapServerUser(serverUser));
   };
 
+  const uploadPicture = async (picture: Blob, onProgress: (sent: number) => void) => {
+    // The server never uses this name: it makes one of its own.
+    const file = new File([picture], 'picture', { type: picture.type });
+    const { avatarUrl } = await api.uploadWithProgress<{ avatarUrl: string }>(
+      '/uploads/avatar',
+      'picture',
+      file,
+      onProgress
+    );
+    setUser((prev) => (prev ? { ...prev, avatarUrl } : prev));
+    return avatarUrl;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -351,6 +369,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updateUser,
         updateUsername,
         updateProfile,
+        uploadPicture,
         requestAccountDeletion,
         accountNotice,
         dismissAccountNotice: () => setAccountNotice(null),

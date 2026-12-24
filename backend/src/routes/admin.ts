@@ -9,6 +9,7 @@ import { verifyStepUp } from '../middleware/reauth';
 import { currentMonthKey } from '../utils/time';
 import { cleanTags, TAG_MAX } from '../shared/tags';
 import { purgeAccount } from '../utils/accountDeletion';
+import { chooseAvatar } from '../utils/avatars';
 import { getAdminOverview } from '../utils/adminOverview';
 import { readAdminLog, recordAdminAction } from '../utils/adminLog';
 import { getContentHealth, getMemberMakeup } from '../utils/adminInsights';
@@ -422,6 +423,39 @@ router.patch('/users/:id/ban', async (req: AuthRequest, res) => {
   } catch (err) {
     logger.error('admin.ban_change_failed', { error: String(err) });
     res.status(500).json({ error: 'Could not update ban status' });
+  }
+});
+
+/* ── DELETE /api/admin/users/:id/picture ── take down an unsuitable photo.
+ *
+ * Works on any photo, uploaded or from Google, and leaves the member's initial.
+ * An uploaded file is deleted. Nothing stops them choosing another: someone who
+ * keeps doing it is what a ban is for. No step-up confirmation, like a ban. */
+router.delete('/users/:id/picture', async (req: AuthRequest, res) => {
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+  try {
+    const target = await User.findById(id);
+    if (!target) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    if (!/^https?:/.test(target.avatarUrl ?? '')) {
+      res.status(400).json({ error: 'This member has no photo to remove' });
+      return;
+    }
+    const uploaded = Boolean(target.avatarFile);
+    await chooseAvatar(target, '');
+
+    logger.info('admin.picture_removed', { by: String(req.user!._id), target: id, uploaded });
+    await recordAdminAction(req.user!, 'picture_removed', target);
+    res.json({ user: adminUserShape(target) });
+  } catch (err) {
+    logger.error('admin.picture_remove_failed', { target: id, error: String(err) });
+    res.status(500).json({ error: 'Could not remove this picture' });
   }
 });
 

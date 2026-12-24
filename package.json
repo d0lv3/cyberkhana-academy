@@ -19,6 +19,7 @@
     "verify:cpp": "node scripts/verify-cpp-module.mjs",
     "verify:cpp-stdlib": "node scripts/verify-cpp-stdlib.mjs",
     "verify:admin-overview": "node scripts/verify-admin-overview.mjs",
+    "verify:avatars": "npm --prefix backend run build && node scripts/verify-avatars.mjs",
     "verify:files": "npm --prefix backend run build && node scripts/verify-file-storage.mjs"
   },
   "dependencies": {

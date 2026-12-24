@@ -12,6 +12,10 @@ export interface IUser extends Document {
   /** The picture actually shown. A built-in `avatar:<id>`, a photo URL, or
    *  unset for the initial. The member owns this one. */
   avatarUrl?: string;
+  /** The stored file behind `avatarUrl` when it is a picture they uploaded, as
+   *  the ref utils/objectStorage.ts uses. Set and cleared with it, only by
+   *  utils/avatars.ts, and never sent to a browser. */
+  avatarFile?: string;
   /** Last photo Google gave us, refreshed on every Google sign-in and never
    *  cleared by a profile edit. Its only job is to survive `avatarUrl` being
    *  removed, so "use my Google photo" can put it back later. */
@@ -142,6 +146,7 @@ const UserSchema = new Schema<IUser>(
     },
     displayName: { type: String, required: true, trim: true },
     avatarUrl: { type: String },
+    avatarFile: { type: String },
     googlePhotoUrl: { type: String },
     role: { type: String, enum: ['user', 'creator', 'admin'], default: 'user' },
     oauthProviders: {

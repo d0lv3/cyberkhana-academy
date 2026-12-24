@@ -1,8 +1,8 @@
 # CyberKhana Academy — Terms of Service
 
 **Applies to:** academy.cyberkhana.tech (the "Academy")
-**Last updated:** 6 October 2026
-**Effective from:** 6 October 2026
+**Last updated:** 24 December 2026
+**Effective from:** 24 December 2026
 
 ---
 
@@ -132,8 +132,10 @@ unavailable. See the Privacy Policy for what that means.
 You also agree not to:
 
 - harass, threaten, bully or abuse anyone, or post hateful, discriminatory,
-  sexual or violent content, including in feedback and profile fields;
+  sexual or violent content, including in feedback, profile fields and profile
+  pictures;
 - pretend to be someone else, a creator, or CyberKhana;
+- use a photo of someone else as your profile picture without their permission;
 - put links on your profile that lead to malware, phishing or anything else
   these Terms forbid, or to accounts that are not yours;
 - scrape the Academy, or point automated tools at it;
@@ -233,8 +235,9 @@ section 6.
 
 ## 13. Content you post
 
-This covers feedback, ratings and profile fields, including the links on your
-profile. Creators have their own, fuller obligations in the Creator Agreement.
+This covers feedback, ratings and profile fields, including your profile picture
+and the links on your profile. Creators have their own, fuller obligations in
+the Creator Agreement.
 
 **Feedback is not anonymous.** When you rate or comment on a lesson, your name
 goes with it, and the creators and administrators of the Academy can see it.
@@ -298,9 +301,9 @@ For minor problems we will normally warn you first. For anything involving
 abuse, another person's data, or real harm, we may act immediately and without
 warning.
 
-**We may also remove content** — lessons, uploads, feedback or profile text —
-that breaks these Terms, and **withdraw creator access** from someone who
-misuses it, without ending their student account.
+**We may also remove content** (lessons, uploads, feedback, profile text or a
+profile picture) that breaks these Terms, and **withdraw creator access** from
+someone who misuses it, without ending their student account.
 
 **You can delete your account yourself**, at any time, from your profile page.
 It is deleted 7 days after you ask, unless you sign in again before then, which

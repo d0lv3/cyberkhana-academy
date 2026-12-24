@@ -87,6 +87,8 @@ function describe(e: AdminLogEntry, ar: boolean): { what: React.ReactNode; note?
         ? { what: ar ? <>تعيين وسوم {t}: <bdi>{tags.join('، ')}</bdi></> : <>Set {t}&rsquo;s tags: <bdi>{tags.join(', ')}</bdi></> }
         : { what: ar ? <>إزالة وسوم {t}</> : <>Removed {t}&rsquo;s tags</> };
     }
+    case 'picture_removed':
+      return { what: ar ? <>إزالة صورة {t}</> : <>Removed {t}&rsquo;s picture</> };
     case 'certificate_revoked':
       return {
         what: ar ? <>سحب شهادة {t} في مسار {path}</> : <>Withdrew {t}&rsquo;s certificate for {path}</>,
@@ -173,8 +175,8 @@ const AdminLogTab: React.FC<{ ar: boolean; refreshKey?: number }> = ({ ar, refre
         title={ar ? 'سجل الإدارة' : 'Admin log'}
         sub={
           ar
-            ? 'ما غيّره المشرفون بأدوات الإدارة: الأدوار والحظر والصلاحيات ونقاط الخبرة والوسوم والشهادات وحذف الحسابات والمختار للأعضاء.'
-            : 'What admins changed with the admin tools: roles, bans, permissions, XP, tags, certificates, deleted accounts and the spotlight.'
+            ? 'ما غيّره المشرفون بأدوات الإدارة: الأدوار والحظر والصلاحيات ونقاط الخبرة والوسوم والصور والشهادات وحذف الحسابات والمختار للأعضاء.'
+            : 'What admins changed with the admin tools: roles, bans, permissions, XP, tags, pictures, certificates, deleted accounts and the spotlight.'
         }
       />
       {entries.length === 0 ? (

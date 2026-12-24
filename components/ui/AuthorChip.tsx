@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Avatar from './Avatar';
 import type { ContentCredit } from '../../services/creatorTypes';
 import { profilePath } from '../../services/profiles';
+import { useAuth } from '../../contexts/AuthContext';
 
 /* ── Author credit, as it sits beside content ──
  *
@@ -24,6 +25,13 @@ interface AuthorChipProps {
   className?: string;
 }
 
+/** The picture to show for someone. Content is credited when it is fetched, so
+ *  a member who has just changed their own would still see the old one here. */
+function usePictureOf(): (credit: ContentCredit) => string | undefined {
+  const { user } = useAuth();
+  return (credit) => (user && credit.id === user._id ? user.avatarUrl : credit.avatarUrl);
+}
+
 const AVATAR = {
   xs: { frame: 'w-4 h-4 rounded-full', initial: 'text-[8px]' },
   sm: { frame: 'w-6 h-6 rounded-full', initial: 'text-[10px]' },
@@ -36,10 +44,11 @@ const AuthorChip: React.FC<AuthorChipProps> = ({
   linked = false,
   className = '',
 }) => {
+  const pictureOf = usePictureOf();
   const body = (
     <>
       <Avatar
-        avatarUrl={credit.avatarUrl}
+        avatarUrl={pictureOf(credit)}
         name={credit.displayName}
         className={AVATAR[size].frame}
         initialClassName={AVATAR[size].initial}
@@ -80,6 +89,7 @@ export const CreditGroup: React.FC<{
   named?: 1 | 2;
   className?: string;
 }> = ({ credits, lang, linked = false, named = 2, className = '' }) => {
+  const pictureOf = usePictureOf();
   const seen = new Set<string>();
   const people = credits.filter((c) => {
     const key = c.id ?? `name:${c.displayName}`;
@@ -147,7 +157,7 @@ export const CreditGroup: React.FC<{
         {people.slice(0, 3).map((p) => (
           <Avatar
             key={p.id ?? p.displayName}
-            avatarUrl={p.avatarUrl}
+            avatarUrl={pictureOf(p)}
             name={p.displayName}
             className="w-5 h-5 rounded-full ring-2 ring-[#0d1117]"
             initialClassName="text-[9px]"

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import CyberAvatar, { presetFor } from './CyberAvatar';
 
 interface AvatarProps {
-  /** Google photo URL, `avatar:<id>`, or nothing. */
+  /** An uploaded picture or Google photo by URL, `avatar:<id>`, or nothing. */
   avatarUrl?: string | null;
   /** Falls back to this name's first letter when there is no picture. */
   name?: string | null;
@@ -10,6 +10,8 @@ interface AvatarProps {
   className?: string;
   /** Font size for the initial fallback, e.g. "text-3xl". */
   initialClassName?: string;
+  /** Leave the border off, for a place that draws its own frame. */
+  bare?: boolean;
 }
 
 /**
@@ -25,10 +27,13 @@ const Avatar: React.FC<AvatarProps> = ({
   name,
   className = 'w-10 h-10 rounded-lg',
   initialClassName = 'text-base',
+  bare = false,
 }) => {
-  const [failed, setFailed] = useState(false);
+  /* Remembered by address, so a new picture is tried even where the one before
+     it had failed. */
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const preset = presetFor(avatarUrl);
-  const frame = `${className} overflow-hidden border border-[#263248] flex-shrink-0`;
+  const frame = `${className} overflow-hidden ${bare ? '' : 'border border-[#263248] '}flex-shrink-0`;
 
   if (preset) {
     return (
@@ -38,12 +43,12 @@ const Avatar: React.FC<AvatarProps> = ({
     );
   }
 
-  if (avatarUrl && !failed) {
+  if (avatarUrl && avatarUrl !== failedUrl) {
     return (
       <img
         src={avatarUrl}
         alt={name ?? ''}
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(avatarUrl)}
         className={`${frame} object-cover`}
       />
     );

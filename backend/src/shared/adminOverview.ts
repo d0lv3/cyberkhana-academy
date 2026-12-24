@@ -183,6 +183,7 @@ export const ADMIN_ACTIONS = [
   'points_reset',
   'points_awarded',
   'tags_changed',
+  'picture_removed',
   'certificate_revoked',
   'certificate_restored',
   'certificate_reissued',

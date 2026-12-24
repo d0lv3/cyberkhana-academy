@@ -27,8 +27,8 @@ import type { BilingualDoc } from './legalTypes';
 export const PRIVACY: BilingualDoc = {
   en: {
     title: 'Privacy Policy',
-    updated: '23 December 2026',
-    version: '2026-12-23',
+    updated: '24 December 2026',
+    version: '2026-12-24',
     intro:
       'This policy explains what CyberKhana Academy collects, what we do with it, and what you can ask us to do about it.',
     callout: {
@@ -67,7 +67,7 @@ export const PRIVACY: BilingualDoc = {
         h: 'What you add yourself',
         list: [
           'a display name and optional username;',
-          'an optional profile picture, if you upload one instead of using Google’s;',
+          'an optional profile picture, if you upload one instead of using Google’s. We keep only a small square copy of it, without hidden details such as where the photo was taken;',
           'your university, chosen from a list, and your country;',
           'a short bio, which stays private unless you choose to show it on your profile;',
           'links to your accounts elsewhere, such as GitHub, LinkedIn, X, TryHackMe or a website, if you choose to add them;',
@@ -90,7 +90,7 @@ export const PRIVACY: BilingualDoc = {
           'when you were last active on the Academy, and which days you used it;',
           'whether your account is suspended;',
           'whether you have asked for your account to be deleted, and when;',
-          'changes administrators make with the admin tools, such as a role change, a ban, XP given or taken, tags, or a certificate withdrawn: what was changed, for whom, by which administrator, and when;',
+          'changes administrators make with the admin tools, such as a role change, a ban, XP given or taken, tags, a picture removed, or a certificate withdrawn: what was changed, for whom, by which administrator, and when;',
           'whether you closed the course suggestion on your dashboard, so it does not come back.',
         ],
         after: [
@@ -153,6 +153,7 @@ export const PRIVACY: BilingualDoc = {
         ],
         after: [
           'Visible to anyone with the link: a certificate is a public page. When you claim a certificate it gets a page of its own, and anyone you give the link to can open it, signed in to the Academy or not. That is what lets an employer check it. The page shows the name you had printed, your username, your university if you asked for it to be printed, the path and its steps, when you finished it, when the certificate was issued, and whether it has been withdrawn. It does not show your score, and nothing on it leads to the rest of your account. Nobody is given the link but you.',
+          'A profile picture you upload has a web address of its own, made of random characters. The Academy shows the picture only to signed-in members, but anyone who is given that address can open it. The address stops working when you replace or remove the picture, although a saved copy may still open for up to a day.',
           'Never shown to other members: your email address, your country, your language setting, the Google account you sign in with, when you last signed in or were last active, which days you used the Academy, whether your account is suspended, whether you have asked for it to be deleted, and your learning record beyond your XP, your level and the certificates you hold. Your exam attempts and scores can be seen by administrators, and so can when you last signed in and when you were last active, and the changes administrators have made to your account. The creator of a path sees only totals for its exam, such as how many people passed, never who.',
           'Content you publish as a creator is visible to everyone, credited to your account: your display name, username and picture appear beside it and link to your profile.',
           'Another creator can name you as an author of something you made together. Your display name, username and picture then appear beside it too, and it can be listed on your public profile. Being named does not let you edit it. If you do not want to be named, ask that creator or us to take you off. If you delete your account, you are taken off everything you were named on.',
@@ -176,6 +177,7 @@ export const PRIVACY: BilingualDoc = {
         list: [
           'Google, because you sign in with it. Your use of Google sign-in is also governed by Google’s own privacy policy.',
           'Our hosting provider, which runs the servers the Academy sits on.',
+          'Cloudflare, which protects and delivers the Academy’s pages and stores the files uploaded to it, such as profile pictures and lesson images. It sees your IP address and what your browser asks for.',
           'YouTube, for videos. A lesson that includes a video plays it in an embedded YouTube player, which loads when you open the lesson. YouTube is part of Google. It sees your IP address, which video it was, and that you were on the Academy. It may set its own cookies, and if you are signed in to Google in that browser it may connect the video to your Google account. The introduction video on our front page uses YouTube’s privacy-enhanced player and contacts YouTube only once you press play. We send YouTube nothing about your Academy account or your learning, and what it does with what it sees is governed by Google’s privacy policy.',
           'Google Fonts, for the typefaces. Every page of the Academy loads its fonts from Google’s servers, which means Google sees your IP address and that your browser asked for those fonts, whether or not you are signed in. Google says this service sets no cookies. Profile pictures that members kept from their Google account are served by Google in the same way.',
           'A public CDN (jsDelivr), but only as a fallback. The Academy normally serves its Python runtime from its own servers. If that copy is unavailable, your browser fetches it from jsDelivr instead, which means jsDelivr sees your IP address and that you requested that file. It sees nothing about your account or your learning.',
@@ -185,14 +187,14 @@ export const PRIVACY: BilingualDoc = {
       {
         h: 'Where your data is stored',
         body: [
-          'The Academy’s servers and database are hosted on a virtual server in Europe, operated by our hosting provider.',
+          'The Academy’s servers and database are hosted on a virtual server in Europe, operated by our hosting provider. Uploaded files, such as profile pictures, are stored with Cloudflare.',
           'If you are using the Academy from Iraq or anywhere outside Europe, that means your data is transferred outside your country and stored there. By using the Academy you understand and accept that.',
         ],
       },
       {
         h: 'How long we keep it',
         body: [
-          'We keep your account data for as long as your account exists. If you ask for your account to be deleted, we keep it for 7 more days in case you change your mind, and then delete it, as described below. Server logs are kept only as long as they are useful for security and debugging. The record of which days you used the Academy is kept for about 13 months, and each day is deleted after that. So is the record of administrators’ changes. If you are a creator, we also keep earlier versions of what you write, so that work overwritten or deleted by mistake can be brought back: up to 20 for each item, each for up to 90 days. Nobody else can read them through the Academy, and they are deleted along with your account.',
+          'We keep your account data for as long as your account exists. If you ask for your account to be deleted, we keep it for 7 more days in case you change your mind, and then delete it, as described below. Server logs are kept only as long as they are useful for security and debugging. The record of which days you used the Academy is kept for about 13 months, and each day is deleted after that. So is the record of administrators’ changes. When you replace or remove a profile picture you uploaded, or your account is deleted, that picture is deleted too. If you are a creator, we also keep earlier versions of what you write, so that work overwritten or deleted by mistake can be brought back: up to 20 for each item, each for up to 90 days. Nobody else can read them through the Academy, and they are deleted along with your account.',
         ],
       },
       {
@@ -269,8 +271,8 @@ export const PRIVACY: BilingualDoc = {
 
   ar: {
     title: 'سياسة الخصوصية',
-    updated: '٢٣ كانون الأول/ديسمبر ٢٠٢٦',
-    version: '2026-12-23',
+    updated: '٢٤ كانون الأول/ديسمبر ٢٠٢٦',
+    version: '2026-12-24',
     intro:
       'تشرح هذه السياسة ما تجمعه أكاديمية سايبر خانة، وما نفعله به، وما يمكنك أن تطلب منا فعله بشأنه.',
     callout: {
@@ -307,7 +309,7 @@ export const PRIVACY: BilingualDoc = {
         h: 'ما تضيفه أنت',
         list: [
           'اسم معروض، واسم مستخدم اختياري؛',
-          'صورة شخصية اختيارية، إن رفعتَ واحدة بدلًا من صورة Google؛',
+          'صورة شخصية اختيارية، إن رفعتَ واحدة بدلًا من صورة Google. ولا نحتفظ منها إلا بنسخة مربّعة صغيرة، دون بيانات مخفية مثل مكان التقاط الصورة؛',
           'جامعتك، تختارها من قائمة، وبلدك؛',
           'نبذة قصيرة، تبقى خاصة ما لم تختر إظهارها في ملفك؛',
           'روابط لحساباتك في مواقع أخرى، مثل GitHub وLinkedIn وX وTryHackMe أو موقعك الشخصي، إن اخترت إضافتها؛',
@@ -330,7 +332,7 @@ export const PRIVACY: BilingualDoc = {
           'آخر مرة كنت فيها نشطًا على الأكاديمية، والأيام التي استخدمتها فيها؛',
           'ما إذا كان حسابك معلَّقًا؛',
           'ما إذا كنت قد طلبت حذف حسابك، ومتى؛',
-          'التغييرات التي يجريها المشرفون بأدوات الإدارة، كتغيير الدور أو الحظر أو منح نقاط الخبرة أو خصمها أو الوسوم أو سحب شهادة: ما الذي تغيّر، ولمن، وأي مشرف غيّره، ومتى؛',
+          'التغييرات التي يجريها المشرفون بأدوات الإدارة، كتغيير الدور أو الحظر أو منح نقاط الخبرة أو خصمها أو الوسوم أو إزالة صورة أو سحب شهادة: ما الذي تغيّر، ولمن، وأي مشرف غيّره، ومتى؛',
           'ما إذا كنت قد أغلقت المسار المقترح في لوحتك، حتى لا يعود للظهور.',
         ],
         after: [
@@ -393,6 +395,7 @@ export const PRIVACY: BilingualDoc = {
         ],
         after: [
           'ويظهر لكل مَن يملك الرابط: الشهادة صفحة علنية. عندما تطلب شهادة تصير لها صفحة خاصة، ويستطيع كل من تعطيه رابطها أن يفتحها، سواء سجّل الدخول إلى الأكاديمية أم لا. وهذا ما يتيح لجهة العمل التحقق منها. تعرض الصفحة الاسم الذي طلبت طباعته، واسم المستخدم، وجامعتك إن طلبت طباعتها، والمسار وخطواته، ومتى أنهيته، ومتى صدرت الشهادة، وما إذا كانت قد سُحبت. ولا تعرض درجتك، ولا يقود شيء فيها إلى بقية حسابك. ولا يُعطى الرابط لأحد سواك.',
+          'وللصورة الشخصية التي ترفعها عنوان خاص بها على الويب، مكوَّن من أحرف عشوائية. ولا تعرض الأكاديمية الصورة إلا للأعضاء المسجَّلين، لكن كل من يُعطى ذلك العنوان يستطيع فتحها. ويتوقف العنوان عن العمل حين تستبدل الصورة أو تزيلها، وإن كانت نسخة محفوظة منها قد تبقى تُفتح مدة يوم على الأكثر.',
           'ولا يظهر للأعضاء الآخرين أبدًا: بريدك الإلكتروني، وبلدك، وإعداد لغتك، وحساب Google الذي تسجّل الدخول به، ووقت آخر تسجيل دخول لك وآخر نشاط لك، والأيام التي استخدمت فيها الأكاديمية، وما إذا كان حسابك معلَّقًا، وما إذا كنت قد طلبت حذفه، وسجلّ تعلّمك فيما عدا نقاط خبرتك ومستواك والشهادات التي تحملها. أما محاولاتك في الاختبارات ودرجاتك فيستطيع المشرفون رؤيتها، وكذلك وقت آخر تسجيل دخول لك وآخر نشاط لك، والتغييرات التي أجراها المشرفون على حسابك. ولا يرى كاتب المسار عن اختباره إلا الأعداد الإجمالية، كعدد الناجحين، لا أسماءهم.',
           'والمحتوى الذي تنشره كمُنشِئ مرئي للجميع، ويُنسب إلى حسابك: يظهر بجانبه اسمك المعروض واسم المستخدم وصورتك، مع رابط إلى ملفك.',
           'ويستطيع مُنشِئ آخر أن يذكرك مؤلفًا لمحتوى أعددتماه معًا، فيظهر بجانبه اسمك المعروض واسم المستخدم وصورتك أيضًا، وقد يُدرج في ملفك العام. ولا يمنحك ذلك صلاحية تعديله. إن لم ترغب في أن يُذكر اسمك، فاطلب من ذلك المُنشِئ أو منّا إزالته. وإن حذفت حسابك، أُزيل اسمك من كل محتوى ذُكرت فيه.',
@@ -416,6 +419,7 @@ export const PRIVACY: BilingualDoc = {
         list: [
           'Google، لأنك تسجّل الدخول عبرها. واستخدامك لتسجيل الدخول عبر Google يخضع أيضًا لسياسة الخصوصية الخاصة بها.',
           'مزوّد الاستضافة لدينا، وهو الذي يشغّل الخوادم التي تعمل عليها الأكاديمية.',
+          'Cloudflare، وهي التي تحمي صفحات الأكاديمية وتوصلها، وتُخزَّن لديها الملفات المرفوعة، مثل الصور الشخصية وصور الدروس. وهي ترى عنوان IP الخاص بك وما يطلبه متصفحك.',
           'YouTube، لعرض الفيديوهات. فالدرس الذي يتضمّن فيديو يعرضه في مشغّل YouTube مضمَّن في الصفحة، يُحمَّل عند فتح الدرس. وYouTube تابع لشركة Google. وهو يرى عنوان IP الخاص بك، وأيّ فيديو حُمِّل، وأنك كنت على الأكاديمية. وقد يضع ملفات تعريف ارتباط خاصة به، وإذا كنت مسجَّل الدخول إلى Google في ذلك المتصفح فقد يربط الفيديو بحسابك عليها. أما الفيديو التعريفي في صفحتنا الرئيسية فيستخدم مشغّل YouTube المعزِّز للخصوصية، ولا يتصل بـ YouTube إلا بعد أن تضغط على التشغيل. ونحن لا نرسل إلى YouTube شيئًا عن حسابك في الأكاديمية أو عن تعلّمك، وما يفعله بما يراه يخضع لسياسة الخصوصية الخاصة بـ Google.',
           'Google Fonts، للخطوط. فكل صفحة في الأكاديمية تُحمِّل خطوطها من خوادم Google، ما يعني أن Google ترى عنوان IP الخاص بك وأن متصفحك طلب تلك الخطوط، سواء كنت مسجَّل الدخول أم لا. وتقول Google إن هذه الخدمة لا تضع ملفات تعريف ارتباط. والصور الشخصية التي أبقاها الأعضاء من حساباتهم على Google تُقدَّم من خوادم Google بالطريقة نفسها.',
           'شبكة توزيع محتوى عامة (jsDelivr)، وذلك كخيار احتياطي فقط. فالأكاديمية تقدّم بيئة تشغيل Python من خوادمها عادةً، وإذا لم تكن تلك النسخة متاحة، يجلبها متصفحك من jsDelivr بدلًا منها، ما يعني أن jsDelivr ترى عنوان IP الخاص بك وأنك طلبت ذلك الملف. وهي لا ترى شيئًا عن حسابك أو تعلّمك.',
@@ -425,14 +429,14 @@ export const PRIVACY: BilingualDoc = {
       {
         h: 'أين تُخزَّن بياناتك',
         body: [
-          'خوادم الأكاديمية وقاعدة بياناتها مستضافة على خادم افتراضي في أوروبا، يشغّله مزوّد الاستضافة لدينا.',
+          'خوادم الأكاديمية وقاعدة بياناتها مستضافة على خادم افتراضي في أوروبا، يشغّله مزوّد الاستضافة لدينا. أما الملفات المرفوعة، مثل الصور الشخصية، فتُخزَّن لدى Cloudflare.',
           'وإذا كنت تستخدم الأكاديمية من العراق أو من أي مكان خارج أوروبا، فهذا يعني أن بياناتك تُنقل خارج بلدك وتُخزَّن هناك. وباستخدامك الأكاديمية فإنك تدرك ذلك وتقبله.',
         ],
       },
       {
         h: 'مدة الاحتفاظ بها',
         body: [
-          'نحتفظ ببيانات حسابك ما دام حسابك قائمًا. وإذا طلبت حذف حسابك، نحتفظ به ٧ أيام أخرى تحسّبًا لتغيير رأيك، ثم نحذفه، على النحو المبيّن أدناه. أما سجلّات الخادم فنحتفظ بها فقط ما دامت مفيدة لأغراض الأمان وتصحيح الأعطال. ونحتفظ بسجلّ الأيام التي استخدمت فيها الأكاديمية نحو ١٣ شهرًا، ثم يُحذف كل يوم منه بعد ذلك، وكذلك سجلّ تغييرات المشرفين. وإذا كنت مُنشِئًا، فنحتفظ أيضًا بالنسخ السابقة مما تكتبه، حتى يمكن استعادة ما يُستبدل أو يُحذف بالخطأ: ما يصل إلى ٢٠ نسخة لكل عنصر، وكل نسخة لمدة تصل إلى ٩٠ يومًا. ولا يمكن لأحد غيرك قراءتها عبر الأكاديمية، وتُحذف مع حسابك.',
+          'نحتفظ ببيانات حسابك ما دام حسابك قائمًا. وإذا طلبت حذف حسابك، نحتفظ به ٧ أيام أخرى تحسّبًا لتغيير رأيك، ثم نحذفه، على النحو المبيّن أدناه. أما سجلّات الخادم فنحتفظ بها فقط ما دامت مفيدة لأغراض الأمان وتصحيح الأعطال. ونحتفظ بسجلّ الأيام التي استخدمت فيها الأكاديمية نحو ١٣ شهرًا، ثم يُحذف كل يوم منه بعد ذلك، وكذلك سجلّ تغييرات المشرفين. وحين تستبدل صورة شخصية رفعتها أو تزيلها، أو يُحذف حسابك، تُحذف تلك الصورة أيضًا. وإذا كنت مُنشِئًا، فنحتفظ أيضًا بالنسخ السابقة مما تكتبه، حتى يمكن استعادة ما يُستبدل أو يُحذف بالخطأ: ما يصل إلى ٢٠ نسخة لكل عنصر، وكل نسخة لمدة تصل إلى ٩٠ يومًا. ولا يمكن لأحد غيرك قراءتها عبر الأكاديمية، وتُحذف مع حسابك.',
         ],
       },
       {

@@ -7,14 +7,16 @@ import { logger } from './logger';
  * Uploads live in two buckets rather than on the server's disk:
  *
  *   images      The public bucket, read straight from R2_PUBLIC_URL. Pages
- *               embed them, so they never go through this server.
+ *               embed them, so they never go through this server. Members'
+ *               profile pictures are here too, in a folder of their own.
  *   lab files   The private bucket. Reached only through a link this server
  *               signs, after it has checked who is asking.
  *
  * A file is named by its `ref`: its path under the old uploads folder, which is
- * `<32 hex>.<ext>` for an image and `lab-resources/<32 hex>.<ext>` for a lab
- * file. Both kinds of URL still contain `/uploads/<ref>`, which is how account
- * deletion finds the files a member's content uses.
+ * `<32 hex>.<ext>` for an image, `lab-resources/<32 hex>.<ext>` for a lab file
+ * and `avatars/<32 hex>.webp` for a profile picture. Every URL still contains
+ * `/uploads/<ref>`, which is how account deletion finds the files a member's
+ * content uses.
  *
  * With no R2_* variables set, everything stays on the local disk. That is what
  * local development uses, and it means a deploy without keys changes nothing.
@@ -31,6 +33,7 @@ const REQUIRED = [
 
 const LAB_PREFIX = 'lab-resources/';
 export const isLabRef = (ref: string): boolean => ref.startsWith(LAB_PREFIX);
+const isAvatarRef = (ref: string): boolean => ref.startsWith('avatars/');
 
 /** What a browser may render from the public bucket. Everything else is a download. */
 const IMAGE_TYPES: Record<string, string> = {
@@ -92,7 +95,11 @@ export function attachmentHeader(name?: string): string {
 /** The headers stored with a file, so they hold however it is reached. */
 function storedHeaders(ref: string, downloadName?: string): Record<string, string> {
   const type = isLabRef(ref) ? undefined : IMAGE_TYPES[ref.split('.').pop() ?? ''];
-  if (type) return { 'Content-Type': type, 'Cache-Control': 'public, max-age=2592000, immutable' };
+  if (type) {
+    // A profile picture can be taken down, so copies of one are kept for a day at most.
+    const cache = isAvatarRef(ref) ? 'public, max-age=86400' : 'public, max-age=2592000, immutable';
+    return { 'Content-Type': type, 'Cache-Control': cache };
+  }
   return { 'Content-Type': 'application/octet-stream', 'Content-Disposition': attachmentHeader(downloadName) };
 }
 

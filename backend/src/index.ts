@@ -21,6 +21,7 @@ import uploadRoutes from './routes/uploads';
 import examRoutes from './routes/exams';
 import certificateRoutes from './routes/certificates';
 import { startDeletionSweep } from './utils/accountDeletion';
+import { startAvatarSweep } from './utils/avatars';
 import { restateStaleAccounts } from './utils/xpMigration';
 import { objectStorageEnabled } from './utils/objectStorage';
 import { sendImage, sendLabFile } from './utils/uploadedFiles';
@@ -78,6 +79,7 @@ app.use('/api/certificates', certificateRoutes);
    images are public, because lessons embed them. The filename is matched
    exactly, so an encoded path cannot reach a lab file through the image route. */
 app.get('/uploads/lab-resources/:filename', authenticate, (req, res) => sendLabFile(res, req.params.filename));
+app.get('/uploads/avatars/:filename', (req, res, next) => sendImage(req, res, 'avatars/').catch(next));
 app.get('/uploads/:filename', (req, res, next) => sendImage(req, res).catch(next));
 
 // 404 — no route matched.
@@ -107,6 +109,8 @@ connectDatabase().then(async () => {
   await restateStaleAccounts().catch((err) => logger.error('xp.restate_all_failed', { error: String(err) }));
   // Carries out deletion requests whose 7 days are up.
   startDeletionSweep();
+  // Deletes profile pictures no account uses any more.
+  startAvatarSweep();
   logger.info('storage.ready', { uploads: objectStorageEnabled() ? 'r2' : 'local disk' });
   app.listen(env.port, () => {
     logger.info('server.started', {

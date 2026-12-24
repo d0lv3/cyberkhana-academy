@@ -1,8 +1,8 @@
 # CyberKhana Academy — Privacy Policy
 
 **Applies to:** academy.cyberkhana.tech (the "Academy")
-**Last updated:** 23 December 2026
-**Effective from:** 23 December 2026
+**Last updated:** 24 December 2026
+**Effective from:** 24 December 2026
 
 ---
 
@@ -55,7 +55,9 @@ Google account.
 ### What you add yourself
 
 - a **display name** and optional **username**;
-- an optional **profile picture**, if you upload one instead of using Google's;
+- an optional **profile picture**, if you upload one instead of using Google's.
+  We keep only a small square copy of it, without hidden details such as where
+  the photo was taken;
 - your **university**, chosen from a list, and your **country**;
 - a short **bio**, which stays private unless you choose to show it on your
   profile;
@@ -82,8 +84,8 @@ them at any time on your profile.
 - whether your account is **suspended**;
 - whether you have **asked for your account to be deleted**, and when;
 - **changes administrators make with the admin tools**, such as a role change,
-  a ban, XP given or taken, tags, or a certificate withdrawn: what was changed,
-  for whom, by which administrator, and when;
+  a ban, XP given or taken, tags, a picture removed, or a certificate withdrawn:
+  what was changed, for whom, by which administrator, and when;
 - whether you closed the **course suggestion on your dashboard**, so it does not
   come back.
 
@@ -191,6 +193,12 @@ for it to be printed, the **path** and its steps, **when you finished it**,
 does not show your score, and nothing on it leads to the rest of your account.
 Nobody is given the link but you.
 
+**A profile picture you upload has a web address of its own**, made of random
+characters. The Academy shows the picture only to signed-in members, but anyone
+who is given that address can open it. The address stops working when you
+replace or remove the picture, although a saved copy may still open for up to a
+day.
+
 ### Never shown to other members
 
 Your **email address**, your **country**, your **language setting**, the
@@ -241,6 +249,9 @@ It reaches other parties only in these ways:
 - **Google**, because you sign in with it. Your use of Google sign-in is also
   governed by Google's own privacy policy.
 - **Our hosting provider**, which runs the servers the Academy sits on.
+- **Cloudflare**, which protects and delivers the Academy's pages and stores the
+  files uploaded to it, such as profile pictures and lesson images. It sees your
+  IP address and what your browser asks for.
 - **YouTube**, for videos. A lesson that includes a video plays it in an
   embedded YouTube player, which loads when you open the lesson. YouTube is
   part of Google. It sees your IP address, which video it was, and that you
@@ -265,7 +276,8 @@ It reaches other parties only in these ways:
 ## 7. Where your data is stored
 
 The Academy's servers and database are hosted on a **virtual server in Europe**,
-operated by our hosting provider.
+operated by our hosting provider. Uploaded files, such as profile pictures, are
+stored with Cloudflare.
 
 If you are using the Academy from Iraq or anywhere outside Europe, that means
 your data is transferred outside your country and stored there. By using the
@@ -280,6 +292,9 @@ mind, and then delete it, as section 9 explains.
 Server logs are kept only as long as they are useful for security and debugging.
 The record of which days you used the Academy is kept for about 13 months, and
 each day is deleted after that. So is the record of administrators' changes.
+
+When you replace or remove a profile picture you uploaded, or your account is
+deleted, that picture is deleted too.
 
 If you are a creator, we also keep earlier versions of what you write, so that
 work overwritten or deleted by mistake can be brought back: up to 20 for each

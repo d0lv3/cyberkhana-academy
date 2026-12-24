@@ -5,7 +5,7 @@ import { Crown, Medal, GraduationCap } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 import { universityLabel } from '../../data/iraqUniversities';
 import { profilePath } from '../../services/profiles';
-import CyberAvatar, { presetFor } from '../ui/CyberAvatar';
+import Avatar from '../ui/Avatar';
 import LevelBadge from '../ui/LevelBadge';
 
 export interface PodiumEntry {
@@ -134,17 +134,13 @@ const PodiumCard: React.FC<{ entry: PodiumEntry; highlight?: boolean; isMe?: boo
                 border: `2px solid ${tier.accent}`,
               }}
             >
-              {(() => {
-                const preset = presetFor(entry.avatarUrl);
-                if (preset) return <CyberAvatar preset={preset} className="w-full h-full" title={entry.displayName} />;
-                if (entry.avatarUrl)
-                  return <img src={entry.avatarUrl} alt={entry.displayName} className="w-full h-full object-cover" />;
-                return (
-                  <span className="text-2xl font-black text-[#9fef00]">
-                    {(entry.displayName || 'U').charAt(0).toUpperCase()}
-                  </span>
-                );
-              })()}
+              <Avatar
+                avatarUrl={entry.avatarUrl}
+                name={entry.displayName}
+                className="w-full h-full"
+                initialClassName="text-2xl"
+                bare
+              />
             </div>
 
             <p

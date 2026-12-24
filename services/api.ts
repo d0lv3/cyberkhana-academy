@@ -110,6 +110,43 @@ class ApiService {
     }
     return response.json();
   }
+
+  /** A multipart upload that says how much has gone up, from 0 to 1, which
+   *  fetch cannot. A connection that fails is an ApiError of status 0 whose
+   *  code is NETWORK. */
+  uploadWithProgress<T>(
+    path: string,
+    field: string,
+    file: File,
+    onProgress: (sent: number) => void,
+    timeoutMs = 60_000
+  ): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', `${this.baseUrl}${path}`);
+      request.withCredentials = true;
+      request.responseType = 'json';
+      request.timeout = timeoutMs;
+      request.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress(e.loaded / e.total);
+      };
+      const failed = () =>
+        reject(new ApiError('The connection failed. Please try again.', 0, { code: 'NETWORK' }));
+      request.onerror = failed;
+      request.ontimeout = failed;
+      request.onload = () => {
+        const body = (request.response ?? {}) as Record<string, unknown>;
+        if (request.status >= 200 && request.status < 300) resolve(body as T);
+        else {
+          const message = typeof body.error === 'string' ? body.error : `HTTP ${request.status}`;
+          reject(new ApiError(message, request.status, body));
+        }
+      };
+      const form = new FormData();
+      form.append(field, file);
+      request.send(form);
+    });
+  }
 }
 
 export const api = new ApiService(API_BASE);

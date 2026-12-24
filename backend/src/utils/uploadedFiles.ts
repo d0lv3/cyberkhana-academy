@@ -20,7 +20,8 @@ import { logger } from './logger';
 
 export const UPLOADS_DIR = process.env.UPLOADS_DIR || path.resolve(__dirname, '../../uploads');
 export const LAB_RESOURCES_DIR = path.join(UPLOADS_DIR, 'lab-resources');
-fs.mkdirSync(LAB_RESOURCES_DIR, { recursive: true });
+export const AVATARS_DIR = path.join(UPLOADS_DIR, 'avatars');
+for (const dir of [LAB_RESOURCES_DIR, AVATARS_DIR]) fs.mkdirSync(dir, { recursive: true });
 
 /** How long a lab download link works. Long enough for a slow connection to start again. */
 const LINK_LIFETIME_SECONDS = 60 * 60;
@@ -65,17 +66,19 @@ export async function removeUpload(ref: string): Promise<boolean> {
   return true;
 }
 
-/** GET /uploads/:filename. Links from before images had their own address. */
-export async function sendImage(req: Request, res: Response): Promise<void> {
-  const name = req.params.filename;
-  if (!IMAGE_NAME.test(name)) {
+/** GET /uploads/:filename, and /uploads/avatars/:filename for profile pictures.
+ *  Links from before images had their own address. */
+export async function sendImage(req: Request, res: Response, folder: '' | 'avatars/' = ''): Promise<void> {
+  const name = folder + req.params.filename;
+  if (!IMAGE_NAME.test(req.params.filename)) {
     res.status(404).json({ error: 'Not found' });
     return;
   }
   // Relaxed so the frontend's origin can embed the image. Browsers check it on the redirect too.
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   if (await onDisk(name)) {
-    res.sendFile(name, { root: UPLOADS_DIR, maxAge: '365d', immutable: true });
+    // A profile picture can be taken down, so copies of one are kept for a day at most.
+    res.sendFile(name, { root: UPLOADS_DIR, ...(folder ? { maxAge: '1d' } : { maxAge: '365d', immutable: true }) });
     return;
   }
   if (!objectStorageEnabled()) {
