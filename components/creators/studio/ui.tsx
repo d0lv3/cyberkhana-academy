@@ -343,7 +343,7 @@ export const Dialog: React.FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-5">
+    <div className="fixed inset-0 z-[65] flex items-center justify-center p-4 sm:p-5">
       <div aria-hidden className="absolute inset-0 bg-[#05080d]/70" onClick={onClose} />
       <div
         ref={panel}

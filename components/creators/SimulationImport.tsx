@@ -102,7 +102,7 @@ const SimulationImport: React.FC<SimulationImportProps> = ({ current, onClose, o
   /* Out of the builder's own box: an ancestor there may be transformed or
      clipped, and a fixed dialog inside it would be too. */
   return createPortal(
-    <Modal isOpen onClose={onClose} title="Import a simulation" className="max-w-2xl">
+    <Modal isOpen onClose={onClose} title="Import a simulation" dir="ltr" className="max-w-2xl">
       <div className="custom-scrollbar -mx-1 max-h-[calc(100dvh-9rem)] space-y-5 overflow-y-auto px-1" dir="ltr">
         {/* ── Out to the agent ── */}
         <section aria-labelledby="sim-import-ask">

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   FlaskConical,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import LessonMarkdown from '../ui/LessonMarkdown';
 import Button from '../ui/EnhancedButton';
+import { useLiftedHost } from '../ui/useLiftedHost';
 import { NetworkSimulator } from '../network-sim';
 import { hasSimulation } from '../network-sim/types';
 import {
@@ -336,6 +338,7 @@ const LabView: React.FC<LabViewProps> = ({
     persist ? getLabProgress(moduleSlug!, lab.id) : emptyLabProgress()
   );
   const [simExpanded, setSimExpanded] = useState(false);
+  const { slotRef, host } = useLiftedHost(simExpanded, lang === 'ar' ? 'rtl' : 'ltr');
 
   // A different lab in the same viewer is a different document.
   useEffect(() => {
@@ -563,28 +566,44 @@ const LabView: React.FC<LabViewProps> = ({
 
       {/* ── The half that runs here ── */}
       {sim && (
-        <div
-          className={
-            simExpanded
-              ? 'fixed inset-3 z-[60] flex flex-col overflow-hidden rounded-xl border border-[#263248] bg-[#121a2a] shadow-2xl md:inset-6'
-              : 'overflow-hidden rounded-xl border border-[#263248] bg-[#121a2a]'
-          }
-        >
-          <div className="flex flex-shrink-0 items-center gap-2 border-b border-[#263248] px-5 py-3.5">
-            <Network size={15} className="text-[#60a5fa]" />
-            <h3 className="text-sm font-bold text-[#f3f6ff]">{t('simulation', lang)}</h3>
-            <button
-              type="button"
-              onClick={() => setSimExpanded((v) => !v)}
-              className="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-2.5 py-1.5 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#60a5fa]/40 hover:text-[#d2d7e3]"
-            >
-              {simExpanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-              {simExpanded ? t('collapse', lang) : t('expand', lang)}
-            </button>
-          </div>
-          <div className={simExpanded ? 'min-h-0 flex-1 p-4' : 'h-[540px] p-4'}>
-            <NetworkSimulator key={lab.id} simulation={sim} lang={lang} />
-          </div>
+        <div ref={slotRef}>
+          {createPortal(
+            <>
+              <div
+                className={
+                  simExpanded
+                    ? 'fixed inset-3 z-[60] flex flex-col overflow-hidden rounded-xl border border-[#263248] bg-[#121a2a] shadow-2xl md:inset-6'
+                    : 'overflow-hidden rounded-xl border border-[#263248] bg-[#121a2a]'
+                }
+              >
+                <div className="flex flex-shrink-0 items-center gap-2 border-b border-[#263248] px-5 py-3.5">
+                  <Network size={15} className="text-[#60a5fa]" />
+                  <h3 className="text-sm font-bold text-[#f3f6ff]">{t('simulation', lang)}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setSimExpanded((v) => !v)}
+                    className="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-[#263248] px-2.5 py-1.5 text-[11px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#60a5fa]/40 hover:text-[#d2d7e3]"
+                  >
+                    {simExpanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                    {simExpanded ? t('collapse', lang) : t('expand', lang)}
+                  </button>
+                </div>
+                <div className={simExpanded ? 'min-h-0 flex-1 p-4' : 'h-[540px] p-4'}>
+                  <NetworkSimulator key={lab.id} simulation={sim} lang={lang} />
+                </div>
+              </div>
+              {/* Expanded simulation needs a way out that is not the toggle behind it. */}
+              {simExpanded && (
+                <button
+                  type="button"
+                  onClick={() => setSimExpanded(false)}
+                  aria-label={t('collapse', lang)}
+                  className="fixed inset-0 z-[59] cursor-default bg-black/60"
+                />
+              )}
+            </>,
+            host
+          )}
         </div>
       )}
 
@@ -628,16 +647,6 @@ const LabView: React.FC<LabViewProps> = ({
           <CompletionNotice readyAt={pendingAt} failure={failure} className="mt-3" />
         )}
       </div>
-
-      {/* Expanded simulation needs a way out that is not the toggle behind it. */}
-      {simExpanded && (
-        <button
-          type="button"
-          onClick={() => setSimExpanded(false)}
-          aria-label={t('collapse', lang)}
-          className="fixed inset-0 z-[59] cursor-default bg-black/60"
-        />
-      )}
     </div>
   );
 };

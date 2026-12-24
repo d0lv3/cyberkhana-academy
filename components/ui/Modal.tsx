@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useLang } from '../../contexts/LangContext';
 
 interface ModalProps {
   isOpen: boolean;
@@ -7,9 +9,12 @@ interface ModalProps {
   title?: string;
   children: React.ReactNode;
   className?: string;
+  /** The reader's own direction, unless the dialog is written in one language only. */
+  dir?: 'ltr' | 'rtl';
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, className = '' }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, className = '', dir }) => {
+  const { lang } = useLang();
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   /* A click only counts as "on the backdrop" if it STARTED there. Without this,
@@ -85,8 +90,11 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, classNa
 
   if (!isOpen) return null;
 
-  return (
+  /* Out of the page's own box: an ancestor may be layered or transformed, and a
+     list that spaces its children would push it down from the top of the screen. */
+  return createPortal(
     <div
+      dir={dir ?? (lang === 'ar' ? 'rtl' : 'ltr')}
       className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in p-4"
       onMouseDown={(e) => { pressStartedOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={(e) => {
@@ -119,7 +127,8 @@ const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, classNa
         )}
         <div className={`p-4 sm:p-6 ${title ? 'pt-0 sm:pt-0' : 'pt-14 sm:pt-14'}`}>{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldAlert, X } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 
@@ -105,7 +106,9 @@ const ReauthDialog: React.FC<ReauthDialogProps> = ({
 
   if (!open) return null;
 
-  return (
+  /* Out of the page's own box: a list that spaces its children would push it
+     down from the top of the screen. */
+  return createPortal(
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
       dir={ar ? 'rtl' : 'ltr'}
@@ -171,7 +174,8 @@ const ReauthDialog: React.FC<ReauthDialogProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

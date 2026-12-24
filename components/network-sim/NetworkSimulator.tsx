@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useReducedMotion } from 'framer-motion';
 import { RotateCcw, Move, Maximize2, Minimize2, Map as MapIcon, LocateFixed } from 'lucide-react';
 import { tFor, type NetworkSimulation, type Packet } from './types';
 import { useLang } from '../../contexts/LangContext';
+import { useLiftedHost } from '../ui/useLiftedHost';
 import DeviceNode, { type TextSizes } from './DeviceNode';
 import PacketAnimation, { capsuleWidth } from './PacketAnimation';
 import PacketDetails from './PacketDetails';
@@ -142,6 +144,7 @@ const NetworkSimulator: React.FC<NetworkSimulatorProps> = ({ simulation, onNodeM
   const [overrides, setOverrides] = useState<Record<string, { x: number; y: number }>>({});
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
+  const { slotRef, host } = useLiftedHost(isMaximized, L === 'ar' ? 'rtl' : 'ltr');
   const [openPacket, setOpenPacket] = useState<number | null>(null);
   const [wholeMap, setWholeMap] = useState(false);
 
@@ -581,11 +584,13 @@ const NetworkSimulator: React.FC<NetworkSimulatorProps> = ({ simulation, onNodeM
       ? 'تكبير المحاكاة'
       : 'Maximise simulation';
 
-  return (
+  /* Above a lab opened to full screen (60), below the questions the app may
+     ask, such as whether to leave without saving (65 and up). */
+  const simulator = (
     <div
       className={
         isMaximized
-          ? 'fixed inset-0 z-[80] flex flex-col bg-[#0d1117] p-4 sm:p-6'
+          ? 'fixed inset-0 z-[62] flex flex-col bg-[#0d1117] p-4 sm:p-6'
           : 'flex flex-col h-full'
       }
       dir="ltr"
@@ -988,6 +993,12 @@ const NetworkSimulator: React.FC<NetworkSimulatorProps> = ({ simulation, onNodeM
           onOpenPacket={showPacket}
         />
       </div>
+    </div>
+  );
+
+  return (
+    <div ref={slotRef} className="contents">
+      {createPortal(simulator, host)}
     </div>
   );
 };
