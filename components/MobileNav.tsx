@@ -165,7 +165,6 @@ const MobileNav: React.FC = () => {
                   level={level.level}
                   lang={lang}
                   decorative
-                  eager
                   className="h-9 w-9 flex-shrink-0"
                 />
                 <div className="min-w-0 flex-1">

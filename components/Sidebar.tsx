@@ -220,7 +220,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
                   className="transition-[stroke-dashoffset] duration-700"
                 />
               </svg>
-              <LevelEmblem level={level.level} lang={lang} decorative eager className="h-7 w-7" />
+              <LevelEmblem level={level.level} lang={lang} decorative className="h-7 w-7" />
             </button>
           ) : (
             <button
@@ -235,7 +235,6 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle }) => {
                   level={level.level}
                   lang={lang}
                   decorative
-                  eager
                   className="h-10 w-10 flex-shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
                 />
                 <span className="min-w-0 flex-1">

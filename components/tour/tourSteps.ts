@@ -92,16 +92,6 @@ export const TOUR_STEPS: TourStep[] = [
     },
   },
   {
-    id: 'skills',
-    target: 'skill-matrix',
-    route: '/dashboard',
-    title: { en: 'Your skill matrix', ar: 'مصفوفة مهاراتك' },
-    body: {
-      en: 'What you have covered, by area. Offensive and defensive work, networking, programming, systems and fundamentals each fill in as you finish the content that belongs to them, so the shape shows you what you have been avoiding.',
-      ar: 'ما غطيته من كل مجال. الهجوم والدفاع والشبكات والبرمجة والأنظمة والأساسيات، يمتلئ كل منها بما تنهيه مما يخصه، فيريك الشكل ما كنت تتجنبه.',
-    },
-  },
-  {
     id: 'standing',
     target: 'dashboard-level',
     route: '/dashboard',
@@ -109,6 +99,16 @@ export const TOUR_STEPS: TourStep[] = [
     body: {
       en: 'Finished work earns XP, XP raises your level, and your level is what other members see. It is a record of the learning, not the point of it: nobody was ever hired for a number.',
       ar: 'ما تنهيه يكسبك نقاط خبرة، والنقاط ترفع مستواك، ومستواك هو ما يراه بقية الأعضاء. وهو سجل للتعلم لا غايته: فما وظف أحد من أجل رقم.',
+    },
+  },
+  {
+    id: 'skills',
+    target: 'skill-matrix',
+    route: '/dashboard',
+    title: { en: 'Your skill matrix', ar: 'مصفوفة مهاراتك' },
+    body: {
+      en: 'What you have covered, by area. Offensive and defensive work, networking, programming, systems and fundamentals each fill in as you finish the content that belongs to them, so the shape shows you what you have been avoiding.',
+      ar: 'ما غطيته من كل مجال. الهجوم والدفاع والشبكات والبرمجة والأنظمة والأساسيات، يمتلئ كل منها بما تنهيه مما يخصه، فيريك الشكل ما كنت تتجنبه.',
     },
   },
   {

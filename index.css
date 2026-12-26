@@ -729,13 +729,6 @@
   .creator-toolbar button { min-height: 44px; }
   .creator-section-tabs > button { min-height: 64px; flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; }
   .coding-toolbar > :last-child { flex-wrap: wrap; }
-  .level-summary-hero { width: 100%; border-top: 1px solid var(--brand-border); padding-top: 1rem; }
-  .level-summary-hero > [role='button'] { flex-direction: row; align-items: center; gap: 12px; margin: 0; padding: 0; }
-  .level-summary-hero .level-summary-ring { width: 64px !important; height: 64px !important; }
-  .level-summary-hero .level-summary-ring > div > * { width: 46px; height: 46px; }
-  .level-summary-hero .text-2xl { font-size: 16px; }
-  .level-summary-hero .text-xl { font-size: 14px; }
-  .level-summary-hero .text-sm { font-size: 12px; }
 }
 
 .mobile-dialog-panel {

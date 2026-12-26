@@ -828,8 +828,9 @@ const TourHost: React.FC<{ requests?: number }> = ({ requests = 0 }) => {
 
       </motion.div>
 
-      {/* Said aloud for anyone who is not looking at the spotlight. */}
-      <p className="sr-only" aria-live="polite">
+      {/* Said aloud for anyone who is not looking at the spotlight. Without the margin
+          sr-only sets, which in Arabic leaves the page 1 px too wide. */}
+      <p className="sr-only m-0" aria-live="polite">
         {isArabic
           ? `الخطوة ${index + 1} من ${steps.length}: ${step.title.ar}`
           : `Step ${index + 1} of ${steps.length}: ${step.title.en}`}

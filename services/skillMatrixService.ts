@@ -97,6 +97,12 @@ const DOMAIN_PILLAR: Record<string, PillarId | undefined> = {
   general: 'fundamentals',
 };
 
+/** The one area a module is about: its Fundamentals track when it belongs to
+ *  one, otherwise its security domain. The dashboard's islands are chosen by
+ *  this, so an island and the matrix never disagree about a module. */
+export const moduleSubject = (m: { category?: string; domain?: string }): PillarId =>
+  CATEGORY_PILLAR[m.category ?? ''] ?? DOMAIN_PILLAR[m.domain ?? 'general'] ?? 'fundamentals';
+
 export interface SkillRating {
   pillar: PillarMeta;
   earned: number;

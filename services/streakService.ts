@@ -129,9 +129,3 @@ export function useStreak(): StreakInfo {
   }, []);
   return state;
 }
-
-/** How far a streak has come toward a goal, 0 to 1. */
-export function goalFraction(streak: number, goal: number | null | undefined): number {
-  if (!goal || goal <= 0) return 0;
-  return Math.min(1, Math.max(0, streak / goal));
-}

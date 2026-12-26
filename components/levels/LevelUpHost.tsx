@@ -220,7 +220,6 @@ const LevelUpHost: React.FC = () => {
                   level={current}
                   lang={lang}
                   size="lg"
-                  eager
                   decorative
                   className="relative h-44 w-44 drop-shadow-[0_14px_28px_rgba(0,0,0,0.55)]"
                 />

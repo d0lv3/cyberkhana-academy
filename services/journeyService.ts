@@ -31,7 +31,7 @@ import { getProgrammingLanguages } from '../data/programming';
 import { stepPath } from '../data/programming/courseMap';
 import { getNetworkingPath } from '../data/networking';
 import { getPublishedCreatorPaths } from './creatorDataService';
-import type { CreatorPath } from './creatorTypes';
+import type { CreatorPath, PathStep } from './creatorTypes';
 import {
   getEnrolledPaths,
   getLastActivity,
@@ -45,6 +45,7 @@ import {
   type TrackProgress,
 } from './progressService';
 import { getXpState } from './xpService';
+import { moduleSubject, type PillarId } from './skillMatrixService';
 
 export type Localized = { en: string; ar: string };
 
@@ -56,7 +57,9 @@ export interface JourneyTarget {
   context?: Localized;
   /** How far through that container the learner is, when it is known. */
   progress?: { done: number; total: number; pct: number };
-  /** Which part of the Academy this is, for the icon and the colour. */
+  /** What it teaches. This decides the island it is drawn as. */
+  subject: PillarId;
+  /** Which part of the Academy this is. */
   kind: 'programming' | 'networking' | 'module' | 'path' | 'fundamentals';
 }
 
@@ -115,6 +118,7 @@ function moduleTarget(mod: FundamentalModule, title?: Localized): JourneyTarget 
         ? { done, total: mod.totalLessons, pct: Math.round((done / mod.totalLessons) * 100) }
         : undefined,
     kind: 'module',
+    subject: moduleSubject(mod),
   };
 }
 
@@ -145,6 +149,7 @@ function resolveResume(): JourneyTarget | null {
             }
           : undefined,
         kind: 'programming',
+        subject: 'programming',
       };
     }
   }
@@ -167,6 +172,7 @@ function resolveResume(): JourneyTarget | null {
           ? { done: finished, total: inUnit.length, pct: Math.round((finished / inUnit.length) * 100) }
           : undefined,
         kind: 'networking',
+        subject: 'networking',
       };
     }
   }
@@ -179,7 +185,25 @@ function resolveResume(): JourneyTarget | null {
   }
 
   // Something older or one-off: still worth resuming, just without a bar.
-  return { route: last.route, title, context: last.context ? plain(last.context) : undefined, kind: 'fundamentals' };
+  return {
+    route: last.route,
+    title,
+    context: last.context ? plain(last.context) : undefined,
+    kind: 'fundamentals',
+    subject: last.route.startsWith('/fundamentals/programming')
+      ? 'programming'
+      : last.route.startsWith('/fundamentals/networking')
+        ? 'networking'
+        : 'fundamentals',
+  };
+}
+
+/** What one step of a path teaches, read from the content it points at. */
+function stepSubject(step: PathStep | undefined): PillarId {
+  if (step?.kind === 'programming-module') return 'programming';
+  if (step?.kind === 'networking') return 'networking';
+  const mod = step && getMergedFundamentalModules().find((m) => m.id === step.refId);
+  return mod ? moduleSubject(mod) : 'fundamentals';
 }
 
 /** The enrolled path the learner is furthest through but has not finished;
@@ -223,6 +247,7 @@ function nextFundamentalsStop(except?: string): JourneyTarget | null {
           title: concept.title,
           context: { en: `${language.name} · ${mod.title.en}`, ar: `${language.name} · ${mod.title.ar || mod.title.en}` },
           kind: 'programming',
+          subject: 'programming',
         };
       }
     }
@@ -239,6 +264,7 @@ function nextFundamentalsStop(except?: string): JourneyTarget | null {
       title: lesson.title,
       context: { en: 'Networking', ar: 'الشبكات' },
       kind: 'networking',
+      subject: 'networking',
     };
   }
 
@@ -287,6 +313,7 @@ export function getJourney(): Journey {
       context: path.path.title,
       progress: { done: path.progress.completed, total: path.progress.total, pct: path.progress.pct },
       kind: 'path',
+      subject: stepSubject(label),
     };
   }
   if (!recommended) recommended = moduleInProgress(resume?.route);

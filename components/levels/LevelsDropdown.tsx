@@ -4,15 +4,15 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown, Lock } from 'lucide-react';
 import { LEVELS, type LevelProgress } from '../../services/xpService';
 import LevelEmblem from './LevelEmblem';
-import { levelColor } from '../ui/LevelBadge';
+import { levelColor } from './levelColor';
 
 /* ─── Every level, opened from the learner's own ───
  *
  * The learner's level is the trigger. With a mouse, resting on it shows the
  * list and a click keeps it open; on a touch screen a tap, or a press and
  * hold, opens it. Escape or a press anywhere else closes it. The list is
- * portalled to the body and fixed to the trigger, because the dashboard's
- * hero clips anything that leaves it.
+ * portalled to the body and fixed to the trigger, so nothing it sits in can
+ * clip it.
  */
 
 type OpenedBy = 'hover' | 'pin';
@@ -74,8 +74,8 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
     []
   );
 
-  /* Below the trigger and aligned to its inline end (its right edge in
-     English, its left edge in Arabic), kept on screen, and above it instead
+  /* Below the trigger and aligned to its inline start (its left edge in
+     English, its right edge in Arabic), kept on screen, and above it instead
      when there is more room there. */
   const measure = useCallback(() => {
     const trigger = triggerRef.current;
@@ -84,7 +84,7 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const width = Math.min(PANEL_WIDTH, vw - GAP * 2);
-    const left = Math.min(Math.max(GAP, ar ? r.left : r.right - width), vw - width - GAP);
+    const left = Math.min(Math.max(GAP, ar ? r.right - width : r.left), vw - width - GAP);
     const below = vh - r.bottom - GAP * 2;
     const above = r.top - GAP * 2;
     setPlace(
@@ -213,14 +213,14 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
         onContextMenu={(e) => {
           if (held.current || holdTimer.current !== null) e.preventDefault();
         }}
-        className={`group flex cursor-pointer select-none items-center rounded-2xl text-start transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9fef00]/50 ${className}`}
+        className={`group flex cursor-pointer select-none items-start rounded-2xl text-start transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9fef00]/50 ${className}`}
         style={{ WebkitTouchCallout: 'none' }}
       >
         {children}
         <ChevronDown
           aria-hidden
           size={16}
-          className={`flex-shrink-0 text-[#8592ad] transition-transform duration-200 group-hover:text-[#d2d7e3] ${
+          className={`mt-1.5 flex-shrink-0 text-[#8592ad] transition-transform duration-200 group-hover:text-[#d2d7e3] sm:mt-2 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -255,7 +255,7 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
               <div className="border-b border-[#1e293b] px-4 py-3">
                 <p className="flex items-center justify-between gap-3 text-sm font-bold text-[#f3f6ff]">
                   {ar ? 'المستويات' : 'Levels'}
-                  <span className="text-[11px] font-semibold text-[#8592ad]">
+                  <span className="text-xs font-semibold text-[#8592ad]">
                     <span dir="ltr" className="font-mono" style={{ color: accent }}>
                       {level.level.hex}
                     </span>{' '}
@@ -265,7 +265,7 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
                     </span>
                   </span>
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#8592ad]">
+                <p className="mt-0.5 text-xs text-[#8592ad]">
                   {ar
                     ? 'كل مستوى يحتاج ضعف نقاط الخبرة التي احتاجها المستوى الذي قبله.'
                     : 'Each level takes twice the XP of the one before it.'}
@@ -305,7 +305,7 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
                             {lvl.name[lang]}
                           </span>
                         </p>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-[#7c8aa6]">
+                        <p className="mt-0.5 text-xs tabular-nums text-[#8592ad]">
                           {lvl.minXp === 0 ? (
                             ar ? 'البداية' : 'Start'
                           ) : (
@@ -321,7 +321,7 @@ const LevelsDropdown: React.FC<LevelsDropdownProps> = ({ xp, level, lang, openRe
                           </div>
                         )}
                       </div>
-                      <span className="flex-shrink-0 text-[10px] font-semibold">
+                      <span className="flex-shrink-0 text-xs font-medium">
                         {reached && (
                           <span className="inline-flex items-center gap-1 text-[#00a859]">
                             <Check size={11} /> {ar ? 'تم' : 'Reached'}

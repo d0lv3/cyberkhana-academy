@@ -1,11 +1,19 @@
 import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { Swords, ShieldCheck, Network, Code2, Terminal, GraduationCap, Lock, Radar } from 'lucide-react';
+import { Code2, GraduationCap, Network, ShieldCheck, Swords, Terminal, type LucideProps } from 'lucide-react';
 import { useLang } from '../../contexts/LangContext';
 import { getSkillMatrix, type PillarId, type SkillRating } from '../../services/skillMatrixService';
+import { Panel } from '../dashboard/Panel';
+import { C30, LIME, box, faces, hexA, makeProj, pts, type Pt } from '../iso/kit';
 
-/* Icon + short radar label per pillar (full names live in the service). */
-const PILLAR_ICON: Record<PillarId, React.ElementType> = {
+/* ─── The skill matrix, as ground ───
+ *
+ * Six areas, six towers at the corners of one island. A tower's glass is
+ * everything published in that area and the light in it is what this learner
+ * has finished, and the shape joining them on the ground is the same reading
+ * from above: what is missing shows as a corner it does not reach.
+ */
+
+const PILLAR_ICON: Record<PillarId, React.ComponentType<LucideProps>> = {
   offensive: Swords,
   defensive: ShieldCheck,
   networking: Network,
@@ -14,265 +22,108 @@ const PILLAR_ICON: Record<PillarId, React.ElementType> = {
   fundamentals: GraduationCap,
 };
 
-const PILLAR_SHORT: Record<PillarId, { en: string; ar: string }> = {
-  offensive: { en: 'Offensive', ar: 'هجومي' },
-  defensive: { en: 'Defensive', ar: 'دفاعي' },
-  networking: { en: 'Networking', ar: 'الشبكات' },
-  programming: { en: 'Programming', ar: 'البرمجة' },
-  systems: { en: 'Systems', ar: 'الأنظمة' },
-  fundamentals: { en: 'Fundamentals', ar: 'الأساسيات' },
+const W = 520;
+const H = 366;
+const CX = W / 2;
+const CY = 216;
+/** Corner `i` of a hexagon on the ground, seen from the island's angle. Two
+ *  corners at the back, one at each side and two in front, so no tower stands
+ *  in front of another. */
+const ground = (radius: number, i: number): Pt => {
+  const a = ((-120 + i * 60) * Math.PI) / 180;
+  return [CX + radius * Math.SQRT2 * C30 * Math.cos(a), CY + radius * Math.SQRT2 * 0.5 * Math.sin(a)];
 };
+const PLATE = 172;
+const TOWERS = 126;
+const TOWER_W = 34;
+const TOWER_H = 92;
+const THICK = 24;
 
-/* ── Radar geometry ──
- * The viewBox is far wider than the ring: the labels ride outside it and the
- * longest of them ("Fundamentals") reaches well past the axis, so the box has
- * to carry that overhang or it gets clipped. */
-const VIEW_BOX = '-44 16 488 320';
-const CX = 200;
-const CY = 176;
-const R = 108; // pixel radius of the 100% ring
-
-/* Labels sit OUTSIDE the ring so they never touch the shape. Arabic rides a
- * little wider and a little larger: its words are short and its glyphs taller,
- * so the offset that reads as roomy in English reads as cramped in Arabic. */
-const LABEL_R: Record<'en' | 'ar', number> = { en: R + 30, ar: R + 36 };
-const LABEL_SIZE: Record<'en' | 'ar', number> = { en: 15, ar: 16 };
-
-/** Point for a 0-100 data value along an axis (clamped to the ring). */
-const polar = (value: number, angleDeg: number) => {
-  const a = (angleDeg * Math.PI) / 180;
-  const r = (Math.max(0, Math.min(100, value)) / 100) * R;
-  return { x: CX + r * Math.cos(a), y: CY + r * Math.sin(a) };
-};
-
-/** Point at an absolute pixel radius (used for labels beyond the ring). */
-const polarPx = (radiusPx: number, angleDeg: number) => {
-  const a = (angleDeg * Math.PI) / 180;
-  return { x: CX + radiusPx * Math.cos(a), y: CY + radiusPx * Math.sin(a) };
-};
-
-const SkillMatrix: React.FC<{ variant?: 'full' | 'compact'; className?: string }> = ({
-  variant = 'full',
-  className = '',
-}) => {
+const SkillMatrix: React.FC<{
+  /** Changes when progress or published content does. */
+  stamp?: string | number;
+  className?: string;
+}> = ({ stamp, className }) => {
   const { lang } = useLang();
-  const matrix = useMemo(() => getSkillMatrix(), []);
-  const { ratings, index, strongest } = matrix;
-
-  const n = ratings.length;
-  const angleFor = (i: number) => -90 + (360 / n) * i;
-
-  const dataPoints = ratings.map((r, i) => polar(r.score, angleFor(i)));
-  const dataPolygon = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  const rings = [25, 50, 75, 100];
-  const gridPolygon = (val: number) =>
-    ratings
-      .map((_, i) => {
-        const p = polar(val, angleFor(i));
-        return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-      })
-      .join(' ');
+  const ar = lang === 'ar';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { ratings, index } = useMemo(() => getSkillMatrix(), [stamp]);
+  /* Clockwise in English, the other way round in Arabic. */
+  const corner = (i: number) => (ar ? (7 - i) % 6 : i);
+  const reach = (r: SkillRating) => 14 + ((TOWERS - 14 - TOWER_W * 0.5) * Math.min(100, r.score)) / 100;
+  const rim = [0, 1, 2, 3, 4, 5].map((i) => ground(PLATE, i));
+  const down = ([x, y]: Pt): Pt => [x, y + THICK];
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45 }}
-      className={`rounded-2xl border border-[#263248] bg-[#121a2a] overflow-hidden ${className}`}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 px-6 pt-5 pb-4 border-b border-[#1e293b]">
-        <div className="flex items-center gap-2.5">
-          <Radar size={28} strokeWidth={1.8} className="flex-shrink-0 text-[#00a859]" />
-          <div>
-            <h3 className="text-base font-bold text-[#f3f6ff] leading-tight">
-              {lang === 'ar' ? 'مصفوفة المهارات' : 'Skill Matrix'}
-            </h3>
-            <p className="text-[11px] text-[#8592ad]">
-              {lang === 'ar'
-                ? 'كم غطّيت من كل مجال في الأمن السيبراني'
-                : 'How much of each security area you have covered'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col lg:flex-row">
-        {/* ── Radar ── */}
-        <div className="flex-shrink-0 flex items-center justify-center p-4 lg:w-[420px] lg:p-5">
-          {/* direction:ltr because text-anchor is start/end: under the Arabic
-              page direction those two swap and every side label leans back
-              over the ring instead of away from it. */}
-          <svg
-            viewBox={VIEW_BOX}
-            className="w-full max-w-[380px] h-auto overflow-visible"
-            style={{ direction: 'ltr' }}
-            aria-hidden
-          >
-            <defs>
-              <radialGradient id="sm-fill" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#00a859" stopOpacity="0.45" />
-                <stop offset="100%" stopColor="#00a859" stopOpacity="0.12" />
-              </radialGradient>
-              <filter id="sm-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feGaussianBlur stdDeviation="3" result="b" />
-                <feMerge>
-                  <feMergeNode in="b" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-
-            {/* grid rings */}
-            {rings.map((val) => (
-              <polygon
-                key={val}
-                points={gridPolygon(val)}
-                fill="none"
-                stroke="#243047"
-                strokeWidth={1}
-              />
-            ))}
-
-            {/* spokes + outer labels (labels live beyond the 100% ring) */}
-            {ratings.map((r, i) => {
-              const ang = angleFor(i);
-              const outer = polar(100, ang);
-              const labelPt = polarPx(LABEL_R[lang], ang);
-              const cos = Math.cos((ang * Math.PI) / 180);
-              const anchor = Math.abs(cos) < 0.3 ? 'middle' : cos > 0 ? 'start' : 'end';
-              const muted = !r.hasContent;
+    <Panel title={ar ? 'مصفوفة المهارات' : 'Skill Matrix'} tourId="skill-matrix" className={className}>
+      <div className="flex justify-center">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-[450px] overflow-visible" style={{ direction: 'ltr' }} aria-hidden focusable="false">
+          <ellipse cx={CX} cy={CY + 104} rx={150} ry={34} fill="#010309" opacity={0.6} filter="url(#fr-b10)" />
+          {/* The ground: its three visible sides, then the top. */}
+          <polygon points={pts([rim[5], rim[4], down(rim[4]), down(rim[5])])} fill="url(#fr-left)" stroke="#26334d" />
+          <polygon points={pts([rim[4], rim[3], down(rim[3]), down(rim[4])])} fill="#0f1829" stroke="#26334d" />
+          <polygon points={pts([rim[3], rim[2], down(rim[2]), down(rim[3])])} fill="url(#fr-right)" stroke="#26334d" />
+          <polygon points={pts(rim)} fill="#172135" stroke="#2a3853" />
+          <polyline points={pts([rim[5], rim[4], rim[3], rim[2]])} fill="none" stroke={LIME} strokeOpacity={0.55} strokeWidth={1.5} />
+          {[0.33, 0.66, 1].map((k) => (
+            <polygon key={k} points={pts([0, 1, 2, 3, 4, 5].map((i) => ground((TOWERS - TOWER_W * 0.5) * k, i)))} fill="none" stroke="#2b3a57" strokeWidth={1} />
+          ))}
+          {ratings.map((r, i) => {
+            const [x, y] = ground(TOWERS, corner(i));
+            return <line key={r.pillar.id} x1={CX} y1={CY} x2={x} y2={y} stroke={r.hasContent ? hexA(r.pillar.color, 0.3) : '#22304a'} />;
+          })}
+          {index > 0 && (
+            <polygon
+              points={pts([0, 1, 2, 3, 4, 5].map((c) => ground(reach(ratings[ratings.findIndex((_, i) => corner(i) === c)]), c)))}
+              fill={hexA('#00a859', 0.34)}
+              stroke="#00a859"
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+          )}
+          {/* Back to front, so a nearer tower stands before a further one. */}
+          {ratings
+            .map((r, i) => ({ r, at: ground(TOWERS, corner(i)) }))
+            .sort((a, b) => a.at[1] - b.at[1])
+            .map(({ r, at }) => {
+              const P = makeProj(false, at[0], at[1]);
+              const s = TOWER_W;
+              const fill = (TOWER_H * Math.min(100, r.score)) / 100;
+              const c = r.hasContent ? r.pillar.color : '#4d5a73';
+              const Icon = PILLAR_ICON[r.pillar.id];
+              const glass = faces(P, -s / 2, -s / 2, 0, s, s, TOWER_H);
+              const roof = P(0, 0, TOWER_H);
               return (
                 <g key={r.pillar.id}>
-                  <line
-                    x1={CX}
-                    y1={CY}
-                    x2={outer.x}
-                    y2={outer.y}
-                    stroke={muted ? '#1e293b' : `${r.pillar.color}55`}
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={labelPt.x}
-                    y={labelPt.y}
-                    textAnchor={anchor}
-                    dominantBaseline="middle"
-                    fontSize={LABEL_SIZE[lang]}
-                    className="font-bold"
-                    fill={muted ? '#4d5a73' : r.pillar.color}
-                  >
-                    {PILLAR_SHORT[r.pillar.id][lang]}
-                  </text>
+                  {r.score > 0 && (
+                    <ellipse cx={at[0]} cy={at[1]} rx={44} ry={22} fill={c} opacity={0.3} filter="url(#fr-b10)" />
+                  )}
+                  {box(faces(P, -s / 2, -s / 2, 0, s, s, 4), { top: '#22304a', left: '#1a253a', right: '#131c2e' })}
+                  {fill > 0 && box(faces(P, -s / 2, -s / 2, 0, s, s, Math.max(5, fill)), { top: c, left: hexA(c, 0.72), right: hexA(c, 0.42), rim: hexA('#ffffff', 0.5) })}
+                  {box(glass, { top: hexA(c, 0.08), left: hexA(c, 0.05), right: hexA(c, 0.03), stroke: hexA(c, r.hasContent ? 0.34 : 0.24) })}
+                  <Icon x={roof[0] - 12} y={roof[1] - 38} width={24} height={24} strokeWidth={2} color={c} />
                 </g>
               );
             })}
+        </svg>
+      </div>
 
-            {/* data shape */}
-            {index > 0 && (
-              <polygon
-                points={dataPolygon}
-                fill="url(#sm-fill)"
-                stroke="#00a859"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                filter="url(#sm-glow)"
-              />
-            )}
-
-            {/* vertex dots */}
-            {ratings.map((r, i) => {
-              const p = dataPoints[i];
-              if (!r.hasContent) {
-                const at = polar(8, angleFor(i));
-                return <circle key={r.pillar.id} cx={at.x} cy={at.y} r={3} fill="#2a3650" />;
-              }
-              return (
-                <circle
-                  key={r.pillar.id}
-                  cx={p.x}
-                  cy={p.y}
-                  r={r.score > 0 ? 4.5 : 3}
-                  fill={r.pillar.color}
-                  stroke="#0d1117"
-                  strokeWidth={1.5}
-                />
-              );
-            })}
-
-            {/* center */}
-            <circle cx={CX} cy={CY} r={2.5} fill="#3a465c" />
-          </svg>
-        </div>
-
-        {/* ── Pillar list ── */}
-        <div className="flex-1 border-t lg:border-t-0 lg:border-s border-[#1e293b] p-5 space-y-3">
-          {ratings.map((r, i) => (
-            <PillarRow key={r.pillar.id} r={r} lang={lang} delay={0.05 + i * 0.04} compact={variant === 'compact'} />
-          ))}
-
-          {strongest && index > 0 && (
-            <p className="text-[11px] text-[#8592ad] pt-1.5">
-              {lang === 'ar' ? 'أقوى مجالاتك: ' : 'Strongest area: '}
-              <span className="font-semibold" style={{ color: strongest.pillar.color }}>
-                {strongest.pillar.label[lang]}
+      {/* What each tower is, and how full. */}
+      <ul className="mt-4 grid gap-x-10 gap-y-3 text-sm sm:grid-cols-2 lg:max-xl:grid-cols-1">
+        {ratings.map((r) => {
+          const Icon = PILLAR_ICON[r.pillar.id];
+          return (
+            <li key={r.pillar.id} className="flex items-center gap-2.5">
+              <Icon size={16} aria-hidden className="flex-shrink-0" style={{ color: r.hasContent ? r.pillar.color : '#8592ad' }} />
+              <span className={`min-w-0 flex-1 truncate ${r.hasContent ? 'text-[#d2d7e3]' : 'text-[#8592ad]'}`}>{r.pillar.label[lang]}</span>
+              <span className="flex-shrink-0 tabular-nums text-[#8592ad]">
+                {r.hasContent ? <span dir="ltr">{r.score}%</span> : ar ? 'قريباً' : 'Soon'}
               </span>
-            </p>
-          )}
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
-/* ── One pillar row: name · coverage · bar ── */
-const PillarRow: React.FC<{
-  r: SkillRating;
-  lang: 'en' | 'ar';
-  delay: number;
-  compact: boolean;
-}> = ({ r, lang, delay, compact }) => {
-  const Icon = PILLAR_ICON[r.pillar.id];
-  const muted = !r.hasContent;
-  return (
-    <div className="group">
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="inline-flex items-center gap-2 min-w-0">
-          <Icon
-            size={20}
-            strokeWidth={1.8}
-            className="flex-shrink-0"
-            style={{ color: muted ? '#4d5a73' : r.pillar.color }}
-          />
-          <span className={`text-lg font-semibold truncate ${muted ? 'text-[#5b6884]' : 'text-[#d2d7e3]'}`}>
-            {r.pillar.label[lang]}
-          </span>
-        </span>
-        {muted ? (
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#7c8aa6] flex-shrink-0">
-            <Lock size={10} /> {lang === 'ar' ? 'قريباً' : 'Soon'}
-          </span>
-        ) : (
-          <span className="text-[11px] font-bold tabular-nums flex-shrink-0" style={{ color: r.pillar.color }} dir="ltr">
-            {r.score}%
-          </span>
-        )}
-      </div>
-      <div className="h-1.5 rounded-full bg-[#0a0f18] overflow-hidden" dir="ltr">
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${muted ? 0 : r.score}%` }}
-          transition={{ delay, duration: 0.6, ease: 'easeOut' }}
-          className="h-full rounded-full"
-          style={{ backgroundColor: muted ? '#243047' : r.pillar.color }}
-        />
-      </div>
-      {!compact && !muted && (
-        <p className="text-[10px] text-[#7c8aa6] mt-1" dir="ltr">
-          {r.doneItems}/{r.totalItems} · {r.earned.toLocaleString('en-US')} / {r.available.toLocaleString('en-US')} XP
-        </p>
-      )}
-    </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 };
 

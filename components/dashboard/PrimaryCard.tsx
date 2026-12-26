@@ -1,73 +1,63 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Code2, Compass, GraduationCap, Network, Play, Terminal } from 'lucide-react';
 import { startTour } from '../../services/tourService';
 import { useLang } from '../../contexts/LangContext';
 import type { Journey, JourneyTarget } from '../../services/journeyService';
 import type { TrackProgress } from '../../services/progressService';
-import type { LevelProgress } from '../../services/xpService';
-import { TARGET_META } from './targetMeta';
-import LevelSummary from './LevelSummary';
+import { networkingArt, osArt, programmingArt } from '../iso/objects';
+import { displayStyle } from '../ui/displayFont';
+import { lessonCount, lessonsDone } from './counts';
+import { JourneyScene, PillarScene } from './IslandScene';
+import { Bar, primaryButton, secondaryButton } from './Panel';
+import { subjectMeta } from './targetMeta';
 
 /* ─── The top of the dashboard ───
  *
- * One card, and it is the only thing on this page anyone has to read. What it
- * says depends on a single question: has this learner finished anything yet.
+ * The words on one side, the place they describe on the other. What it says
+ * depends on a single question: has this learner finished anything yet.
  *
- * Nobody arrives wanting statistics. Somebody who has never started wants to
- * be told where to start, and somebody who has wants the lesson they left
- * open. Both are one button. Everything a dashboard usually leads with, the
- * counters and the level and the charts, is further down the page where it
- * belongs: it is a record of learning, and there is nothing to record yet
- * when the answer to the only question is no.
+ * Somebody who has never started wants to be told where to start, and
+ * somebody who has wants the lesson they left open. Both are one button. The
+ * next stop stands behind the current one, so what comes after is seen
+ * without being a second thing to read.
  */
 
-/** The hero's shell: the brand's grid and glow, shared by both states so the
- *  page does not change identity when the learner starts. */
-const HeroShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <motion.section
+/** Words and scene, shared by both states so the page does not change identity
+ *  when the learner starts. */
+const Hero: React.FC<{ children: React.ReactNode; scene: React.ReactNode }> = ({ children, scene }) => (
+  <section
     data-tour-id="dashboard-primary"
-    initial={{ opacity: 0, y: 18 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.45 }}
-    className="relative overflow-hidden rounded-2xl border border-[#263248] bg-[#121a2a]"
+    className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-10"
   >
-    <div
-      aria-hidden
-      className="absolute inset-0 opacity-[0.05]"
-      style={{
-        backgroundImage:
-          'linear-gradient(rgba(159,239,0,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(159,239,0,0.4) 1px, transparent 1px)',
-        backgroundSize: '44px 44px',
-      }}
-    />
-    <div aria-hidden className="absolute -top-24 -end-10 h-72 w-72 rounded-full bg-[#00a859]/10 blur-[90px]" />
-    <div className="relative z-10 p-4 sm:p-8">{children}</div>
-  </motion.section>
+    <div className="min-w-0">{children}</div>
+    <div className="min-w-0">{scene}</div>
+  </section>
 );
 
+const heading = 'text-3xl font-black leading-tight text-[#f3f6ff] sm:text-4xl';
+
+/** In the order the Fundamentals page takes them. */
 const PILLARS = [
   {
     key: 'programming' as const,
-    icon: Code2,
+    art: programmingArt,
     color: '#9fef00',
+    route: '/fundamentals/programming',
     title: { en: 'Programming', ar: 'البرمجة' },
-    body: { en: 'Write and run real code in the browser', ar: 'اكتب كودا حقيقيا ونفذه في المتصفح' },
-  },
-  {
-    key: 'networking' as const,
-    icon: Network,
-    color: '#60a5fa',
-    title: { en: 'Networking', ar: 'الشبكات' },
-    body: { en: 'Watch packets move through a live topology', ar: 'شاهد الحزم تنتقل في طوبولوجيا حية' },
   },
   {
     key: 'os' as const,
-    icon: Terminal,
+    art: osArt,
     color: '#f3a43a',
+    route: '/fundamentals/operating-systems',
     title: { en: 'Operating systems', ar: 'أنظمة التشغيل' },
-    body: { en: 'Learn the shell by working at one', ar: 'تعلم الطرفية بالعمل عليها' },
+  },
+  {
+    key: 'networking' as const,
+    art: networkingArt,
+    color: '#60a5fa',
+    route: '/fundamentals/networking',
+    title: { en: 'Networking', ar: 'الشبكات' },
   },
 ];
 
@@ -91,90 +81,65 @@ export const StartHereCard: React.FC<{ tracks: TrackProgress[]; firstName: strin
   const ar = lang === 'ar';
   const totalOf = (key: TrackProgress['key']) => tracks.find((t) => t.key === key)?.total ?? 0;
 
+  /* The three pillars, with what is actually published in each. */
+  const stops = PILLARS.map((p) => {
+    const total = totalOf(p.key);
+    return {
+      key: p.key,
+      art: p.art,
+      color: p.color,
+      name: total > 0 ? `${p.title[lang]}, ${lessonCount(lang, total)}` : p.title[lang],
+      onOpen: () => navigate(p.route),
+      label: (
+        <>
+          <span className="block text-xs font-bold leading-tight text-[#f3f6ff] sm:text-sm">{p.title[lang]}</span>
+          {total > 0 && <span className="mt-0.5 block text-xs text-[#8592ad]">{lessonCount(lang, total)}</span>}
+        </>
+      ),
+    };
+  });
+
   return (
-    <HeroShell>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
-        <div className="min-w-0">
-          <p className="text-eyebrow text-[#00a859]">{ar ? 'ابدأ من هنا' : 'Start here'}</p>
-          <h1 className="mt-2 text-2xl font-black leading-tight text-[#f3f6ff] sm:text-3xl">
-            {pick ? (
-              <>
-                {ar ? `أهلا ${firstName}، ابدأ بـ ` : `Welcome, ${firstName}. Begin with `}
-                <bdi>{(ar ? pick.title.ar : pick.title.en) || pick.title.en || pick.title.ar}</bdi>
-                {ar ? '' : '.'}
-              </>
-            ) : ar ? (
-              `أهلا ${firstName}، ابدأ بالأساسيات`
-            ) : (
-              `Welcome, ${firstName}. Begin with Fundamentals.`
-            )}
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#9aa5bf]">
-            {pick ? (
-              <span dir="auto">
-                {(ar ? pick.description.ar : pick.description.en) ||
-                  pick.description.en ||
-                  pick.description.ar ||
-                  (ar
-                    ? 'اختارته الأكاديمية لتكون أفضل نقطة للبداية. تبدأ من أول درس ولا تحتاج إلى أي إعداد.'
-                    : 'Chosen by the Academy as the best place to begin. You start at the first lesson, and there is nothing to install.')}
-              </span>
-            ) : ar ? (
-              'الأمن السيبراني يقوم على ثلاث ركائز: البرمجة والشبكات وأنظمة التشغيل. خذها بالترتيب، وستفهم كل وحدة ومسار بعدها. تبدأ من أول درس ولا تحتاج إلى أي إعداد.'
-            ) : (
-              'Security stands on three pillars: programming, networking and operating systems. Take them in order and every module and path after them makes sense. You start at the first lesson, and there is nothing to install.'
-            )}
-          </p>
+    <Hero scene={<PillarScene mirror={ar} stops={stops} />}>
+      <h1 className={heading} style={displayStyle(ar)}>
+        {pick ? (
+          <>
+            {ar ? `أهلا ${firstName}، ابدأ بـ ` : `Welcome, ${firstName}. Begin with `}
+            <bdi>{(ar ? pick.title.ar : pick.title.en) || pick.title.en || pick.title.ar}</bdi>
+            {ar ? '' : '.'}
+          </>
+        ) : ar ? (
+          `أهلا ${firstName}، ابدأ بالأساسيات`
+        ) : (
+          `Welcome, ${firstName}. Begin with Fundamentals.`
+        )}
+      </h1>
+      <p className="mt-3 max-w-lg text-base leading-relaxed text-[#8592ad]">
+        {pick ? (
+          <span dir="auto">
+            {(ar ? pick.description.ar : pick.description.en) ||
+              pick.description.en ||
+              pick.description.ar ||
+              (ar
+                ? 'هذا ما تقترحه الأكاديمية للبداية.'
+                : 'This is where the Academy suggests you begin.')}
+          </span>
+        ) : ar ? (
+          'كل ما في الأكاديمية يقوم على هذه المواضيع الثلاثة.'
+        ) : (
+          'Everything else in the Academy builds on these three.'
+        )}
+      </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => navigate(pick ? pick.route : '/fundamentals')}
-              className="inline-flex w-full sm:w-auto justify-center items-center gap-2 rounded-xl bg-[#9fef00] px-5 py-3 text-sm font-black text-[#0d1117] transition-all hover:bg-[#8dd900] hover:shadow-[0_0_20px_rgba(159,239,0,0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9fef00]/60 touch:min-h-tap"
-            >
-              {pick ? (ar ? 'ابدأ الآن' : 'Start now') : ar ? 'ابدأ الأساسيات' : 'Start Fundamentals'}
-              <ArrowRight size={16} className="rtl-flip" />
-            </button>
-            <button
-              onClick={startTour}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#263248] px-4 py-3 text-sm font-semibold text-[#d2d7e3] transition-colors hover:border-[#00a859]/50 hover:text-[#00a859] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50 touch:min-h-tap"
-            >
-              <Compass size={16} />
-              {ar ? 'جولة في الأكاديمية' : 'Tour the Academy'}
-            </button>
-          </div>
-        </div>
-
-        {/* The three pillars, with what is actually published in each. */}
-        <ul className="space-y-2.5">
-          {PILLARS.map((pillar) => {
-            const total = totalOf(pillar.key);
-            const Icon = pillar.icon;
-            return (
-              <li
-                key={pillar.key}
-                className="flex items-start gap-3 rounded-xl border border-[#1e293b] bg-[#0e1522]/70 p-3"
-              >
-                <span
-                  className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg"
-                  style={{ backgroundColor: `${pillar.color}15`, border: `1px solid ${pillar.color}30` }}
-                >
-                  <Icon size={15} style={{ color: pillar.color }} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#f3f6ff]">{pillar.title[lang]}</p>
-                  <p className="text-[11px] leading-snug text-[#8592ad]">{pillar.body[lang]}</p>
-                  {total > 0 && (
-                    <p className="mt-0.5 text-[11px] font-semibold text-[#7c8aa6]" dir="ltr">
-                      {total} {ar ? 'درسا' : total === 1 ? 'lesson' : 'lessons'}
-                    </p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+        <button onClick={() => navigate(pick ? pick.route : '/fundamentals')} className={primaryButton}>
+          {pick ? (ar ? 'ابدأ الآن' : 'Start now') : ar ? 'ابدأ الأساسيات' : 'Start Fundamentals'}
+        </button>
+        <button onClick={startTour} className={secondaryButton}>
+          {ar ? 'جولة في الأكاديمية' : 'Tour the Academy'}
+        </button>
       </div>
-    </HeroShell>
+    </Hero>
   );
 };
 
@@ -182,94 +147,86 @@ export const StartHereCard: React.FC<{ tracks: TrackProgress[]; firstName: strin
 
 export const ContinueCard: React.FC<{
   target: JourneyTarget;
+  /** The next piece of the plan: the step a path is waiting on, a module left
+   *  half finished, or the next stop in Fundamentals. Null when it would only
+   *  repeat the lesson above. */
+  next: JourneyTarget | null;
   path: Journey['path'];
-  xp: number;
-  level: LevelProgress;
-  levelsRequest: string | null;
-}> = ({
-  target,
-  path,
-  xp,
-  level,
-  levelsRequest,
-}) => {
+}> = ({ target, next, path }) => {
   const { lang } = useLang();
   const navigate = useNavigate();
   const ar = lang === 'ar';
-  const meta = TARGET_META[target.kind];
-  const Icon = meta.icon;
-  const pct = target.progress?.pct ?? 0;
+  const meta = subjectMeta(target.subject);
+  const progress = target.progress && target.progress.total > 0 ? target.progress : null;
+  const nameOf = (x: JourneyTarget) => x.title[lang] || x.title.en || x.title.ar;
+  const nextMeta = next ? subjectMeta(next.subject) : null;
 
   return (
-    <HeroShell>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-        <div className="min-w-0">
-          <p className="text-eyebrow text-[#00a859]">{ar ? 'تابع التعلم' : 'Continue learning'}</p>
-
-          <div className="mt-2 flex items-center gap-2 text-xs font-semibold" style={{ color: meta.color }}>
-            <Icon size={14} />
-            <span className="truncate">{target.context?.[lang] || meta.label[lang]}</span>
-          </div>
-
-          <h1 className="mt-1.5 text-2xl font-black leading-tight text-[#f3f6ff] sm:text-3xl">
-            {target.title[lang] || target.title.en || target.title.ar}
-          </h1>
-
-          {target.progress && target.progress.total > 0 && (
-            <div className="mt-4 max-w-md">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold" dir="ltr">
-                <span className="text-[#8592ad]">
-                  {target.progress.done} / {target.progress.total}{' '}
-                  <span className="font-normal">{ar ? '' : target.progress.total === 1 ? 'lesson' : 'lessons'}</span>
+    <Hero
+      scene={
+        <JourneyScene
+          mirror={ar}
+          current={meta}
+          next={nextMeta}
+          onOpenCurrent={() => navigate(target.route)}
+          onOpenNext={next ? () => navigate(next.route) : undefined}
+          nextName={next ? `${ar ? 'الخطوة المقترحة' : 'Recommended next'}: ${nameOf(next)}` : undefined}
+          nextLabel={
+            next && nextMeta ? (
+              <>
+                <span className="block text-xs text-[#8592ad]">
+                  {ar ? 'الخطوة المقترحة' : 'Recommended next'}
                 </span>
-                <span className="text-[#00a859]">{pct}%</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-[#0a0f18]" dir="ltr">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#00a859] to-[#9fef00] transition-all duration-700"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => navigate(target.route)}
-              className="inline-flex w-full sm:w-auto justify-center items-center gap-2 rounded-xl bg-[#9fef00] px-5 py-3 text-sm font-black text-[#0d1117] transition-all hover:bg-[#8dd900] hover:shadow-[0_0_20px_rgba(159,239,0,0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9fef00]/60 touch:min-h-tap"
-            >
-              <Play size={15} />
-              {ar ? 'تابع' : 'Continue'}
-            </button>
-
-            {/* The path this sits inside, when the learner has joined one. */}
-            {path && (
-              <button
-                onClick={() => navigate(`/paths/${path.path.slug}`)}
-                className="inline-flex min-w-0 items-center gap-2 rounded-xl border border-[#263248] px-4 py-3 text-xs font-semibold text-[#9aa5bf] transition-colors hover:border-[#a78bfa]/50 hover:text-[#d2d7e3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bfa]/40 touch:min-h-tap"
-              >
-                <GraduationCap size={14} className="flex-shrink-0 text-[#a78bfa]" />
-                <span className="truncate">{path.path.title[lang] || path.path.title.en}</span>
-                <span className="flex-shrink-0 font-bold text-[#a78bfa]" dir="ltr">
-                  {path.progress.pct}%
+                <span className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-[#f3f6ff] sm:text-base">
+                  <bdi>{nameOf(next)}</bdi>
                 </span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* The linear bar already says how far through the course this learner
-            is. The top-right belongs to their level instead of repeating that
-            same percentage in a second shape. */}
-        <LevelSummary
-          xp={xp}
-          level={level}
-          lang={lang}
-          openRequest={levelsRequest}
-          hero
-          className="h-full justify-self-start lg:flex lg:items-start lg:justify-self-end"
+                <span className="mt-1 line-clamp-2 text-xs text-[#8592ad]">
+                  <bdi>{next.context?.[lang] || nextMeta.label[lang]}</bdi>
+                  {next.progress && next.progress.total > 0 && (
+                    <>
+                      {' · '}
+                      <span dir="ltr">
+                        {next.progress.done}/{next.progress.total}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </>
+            ) : null
+          }
         />
+      }
+    >
+      <p className="truncate text-sm text-[#8592ad]">
+        <bdi>{target.context?.[lang] || meta.label[lang]}</bdi>
+      </p>
+
+      <h1 className={`mt-2 ${heading}`} style={displayStyle(ar)}>
+        <bdi>{nameOf(target)}</bdi>
+      </h1>
+
+      {progress && (
+        <div className="mt-5 max-w-sm text-sm text-[#8592ad]">
+          <p>{lessonsDone(lang, progress.done, progress.total)}</p>
+          <Bar pct={progress.pct} className="mt-2" />
+        </div>
+      )}
+
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+        <button onClick={() => navigate(target.route)} className={primaryButton}>
+          {ar ? 'تابع' : 'Continue'}
+        </button>
+
+        {/* The path this sits inside, unless the next stop already names it. */}
+        {path && next?.kind !== 'path' && (
+          <button onClick={() => navigate(`/paths/${path.path.slug}`)} className={secondaryButton}>
+            <span className="truncate">{path.path.title[lang] || path.path.title.en}</span>
+            <span className="flex-shrink-0 font-medium text-[#8592ad]" dir="ltr">
+              {path.progress.pct}%
+            </span>
+          </button>
+        )}
       </div>
-    </HeroShell>
+    </Hero>
   );
 };

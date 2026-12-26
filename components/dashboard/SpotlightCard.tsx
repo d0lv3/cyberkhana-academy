@@ -1,13 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Layers, Lock, Route, Sparkles, Star, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { Spotlight } from '../../backend/src/shared/spotlight';
+import { secondaryButton } from './Panel';
 import type { SpotlightTarget } from './spotlightTarget';
 
 const LABEL = {
-  new: { en: 'New', ar: 'جديد', color: '#9fef00', icon: Sparkles },
-  recommended: { en: 'Recommended', ar: 'مقترح', color: '#60a5fa', icon: Star },
+  new: { path: { en: 'New path', ar: 'مسار جديد' }, module: { en: 'New module', ar: 'وحدة جديدة' } },
+  recommended: { path: { en: 'Recommended path', ar: 'مسار مقترح' }, module: { en: 'Recommended module', ar: 'وحدة مقترحة' } },
 } as const;
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
   lang: 'en' | 'ar';
   /** Close it for good. Absent in the admin's preview. */
   onDismiss?: () => void;
-  /** Drawn in the admin editor: no link, no motion. */
+  /** Drawn in the admin editor: no link. */
   preview?: boolean;
 }
 
@@ -31,9 +31,7 @@ const pick = (t: { en?: string; ar?: string } | undefined, lang: 'en' | 'ar') =>
  */
 const SpotlightCard: React.FC<Props> = ({ spotlight, target, lang, onDismiss, preview }) => {
   const ar = lang === 'ar';
-  const label = LABEL[spotlight.label];
-  const LabelIcon = label.icon;
-  const KindIcon = target.kind === 'path' ? Route : Layers;
+  const label = LABEL[spotlight.label][target.kind === 'path' ? 'path' : 'module'];
   const message = pick(spotlight.message, lang) || pick(target.description, lang);
   const action = target.locked
     ? ar ? 'عرض الخطط' : 'See plans'
@@ -43,69 +41,36 @@ const SpotlightCard: React.FC<Props> = ({ spotlight, target, lang, onDismiss, pr
 
   const body = (
     <>
-      <span
-        className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl"
-        style={{ backgroundColor: `${target.color}15`, border: `1px solid ${target.color}30` }}
-      >
-        <KindIcon size={18} style={{ color: target.color }} aria-hidden />
-      </span>
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-            style={{ color: label.color, backgroundColor: `${label.color}14`, border: `1px solid ${label.color}33` }}
-          >
-            <LabelIcon size={10} aria-hidden />
-            {label[lang]}
-          </span>
-          <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8592ad]">
-            {target.kind === 'path' ? (ar ? 'مسار' : 'Path') : ar ? 'وحدة' : 'Module'}
-          </span>
-          {target.state === 'started' && target.progress.total > 0 && (
-            <span className="text-[11px] text-[#8592ad]" dir="ltr">
-              {target.progress.done}/{target.progress.total}
-            </span>
-          )}
-        </span>
+        <span className="block text-sm text-[#8592ad]">{label[lang]}</span>
         {/* Direction on an inner span: the block keeps the page's alignment,
             the text gets its own direction (an English title in Arabic). */}
         <span className="mt-1 block truncate text-base font-bold text-[#f3f6ff]">
           <span dir="auto">{pick(target.title, lang)}</span>
         </span>
         {message && (
-          <span className="mt-0.5 block text-xs leading-relaxed text-[#9aa5bf] line-clamp-2">
+          <span className="mt-1 line-clamp-2 text-sm text-[#8592ad]">
             <span dir="auto">{message}</span>
           </span>
         )}
       </span>
-      <span
-        className="hidden flex-shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold sm:inline-flex"
-        style={{ color: target.locked ? '#f3a43a' : '#00a859', backgroundColor: target.locked ? '#f3a43a14' : '#00a85914' }}
-      >
-        {target.locked && <Lock size={12} aria-hidden />}
-        {action}
-        {!target.locked && <ArrowRight size={14} className="rtl-flip" aria-hidden />}
-      </span>
+      <span className={`${secondaryButton} max-sm:hidden group-hover:border-[#8592ad]`}>{action}</span>
     </>
   );
 
+  /* The one box on the dashboard, because it is the one thing on it that
+     somebody else put there. */
   const shell =
-    'group flex w-full items-center gap-4 rounded-2xl border border-[#263248] bg-[#121a2a] p-4 pe-12 text-start transition-all sm:p-5 sm:pe-14';
+    'group flex w-full items-center gap-6 rounded-2xl border border-[#263248] bg-[#121a2a] p-5 pe-14 text-start transition-colors';
 
   return (
-    <motion.section
-      aria-label={ar ? 'مختار للأعضاء' : 'Spotlight'}
-      className="relative"
-      initial={preview ? false : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.12, duration: 0.4 }}
-    >
+    <section aria-label={ar ? 'مختار للأعضاء' : 'Spotlight'} className="relative">
       {preview ? (
         <div className={shell}>{body}</div>
       ) : (
         <Link
           to={target.route}
-          className={`${shell} hover:border-[#00a859]/40 hover:bg-[#141d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50`}
+          className={`${shell} focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50`}
           aria-label={`${action}: ${pick(target.title, lang)}`}
         >
           {body}
@@ -117,12 +82,12 @@ const SpotlightCard: React.FC<Props> = ({ spotlight, target, lang, onDismiss, pr
           onClick={onDismiss}
           aria-label={ar ? 'إغلاق' : 'Close'}
           title={ar ? 'إغلاق' : 'Close'}
-          className="absolute end-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-[#7c8aa6] transition-colors hover:bg-[#182235] hover:text-[#d2d7e3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50 touch:h-11 touch:w-11"
+          className="absolute end-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-[#8592ad] transition-colors hover:text-[#f3f6ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00a859]/50 touch:h-11 touch:w-11"
         >
           <X size={16} aria-hidden />
         </button>
       )}
-    </motion.section>
+    </section>
   );
 };
 
