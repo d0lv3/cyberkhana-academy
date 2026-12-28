@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Loader2, Plus, RotateCcw, Search } from 'lucide-react';
+import { Plus, RotateCcw, Search } from 'lucide-react';
 import { useLang } from '../../../contexts/LangContext';
 import { STATUS_META, type ContentStatus } from '../../../services/creatorTypes';
+import { PageLoader } from '../../ui/LiquidLogoLoader';
 import StatusBadge from '../StatusBadge';
 import { capital, timeAgo } from './format';
 import type { StudioType } from './studioTypes';
@@ -251,9 +252,7 @@ const StudioList: React.FC<StudioListProps> = ({ type, scopes, controls, primary
       {scope.note && <p className="-mt-2 text-[13px] leading-relaxed text-[#9aa5bf]">{scope.note}</p>}
 
       {scope.state === 'loading' ? (
-        <p role="status" className={`${cardCls} flex items-center justify-center gap-3 px-6 py-12 text-sm text-[#9aa5bf]`}>
-          <Loader2 size={17} aria-hidden className="animate-spin" /> {t('Loading', 'جارٍ التحميل')}
-        </p>
+        <PageLoader className={`${cardCls} px-6 py-12`} />
       ) : scope.state === 'failed' ? (
         <div role="alert" className={`${cardCls} px-6 py-10 text-center`}>
           <p className="text-sm text-[#d2d7e3]">{t("This list couldn't be loaded. Check your connection.", 'تعذّر تحميل هذه القائمة. تحقق من اتصالك.')}</p>

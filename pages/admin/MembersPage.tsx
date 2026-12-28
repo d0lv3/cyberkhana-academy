@@ -5,6 +5,7 @@ import { Users, Search, RefreshCw, Ban, RotateCcw, KeyRound, Check, Trophy, Tras
 import PageHeader from '../../components/ui/PageHeader';
 import EnhancedCard from '../../components/ui/EnhancedCard';
 import Avatar from '../../components/ui/Avatar';
+import { PageLoader } from '../../components/ui/LiquidLogoLoader';
 import { confirmDialog } from '../../components/ui/ConfirmHost';
 import ReauthDialog from '../../components/admin/ReauthDialog';
 import MemberAwardPanel from '../../components/admin/MemberAwardPanel';
@@ -473,8 +474,8 @@ const MembersPage: React.FC = () => {
 
       {/* list */}
       {loading ? (
-        <EnhancedCard padding="xl" className="text-center">
-          <p className="text-sm text-[#8592ad]">{ar ? 'جارٍ التحميل...' : 'Loading members...'}</p>
+        <EnhancedCard padding="xl">
+          <PageLoader label={ar ? 'جارٍ تحميل الأعضاء' : 'Loading members'} className="py-6" />
         </EnhancedCard>
       ) : users.length === 0 ? (
         <EnhancedCard padding="xl" className="text-center">

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Activity, Minus, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import EnhancedCard from '../../components/ui/EnhancedCard';
+import { PageLoader } from '../../components/ui/LiquidLogoLoader';
 import ActivityChart from '../../components/admin/overview/ActivityChart';
 import SignupsChart from '../../components/admin/overview/SignupsChart';
 import ReachChart from '../../components/admin/overview/ReachChart';
@@ -187,7 +188,7 @@ const AdminOverviewPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <p className="text-sm text-[#8592ad]">{ar ? 'جارٍ التحميل...' : 'Loading the dashboard...'}</p>
+            <PageLoader label={ar ? 'جارٍ تحميل لوحة الإدارة' : 'Loading the dashboard'} className="py-6" />
           )}
         </EnhancedCard>
       </div>

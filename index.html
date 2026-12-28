@@ -43,15 +43,96 @@
       content="A hands-on cybersecurity learning platform for Arabic-speaking students, where cybersecurity speaks Arabic."
     />
     <meta name="twitter:image" content="https://academy.cyberkhana.tech/assets/brand/og-image.png" />
+    <!-- The loading screen, drawn before any of the app's own files arrive.
+         services/loadingScreen.ts takes it away; the same .ck-* rules draw the
+         loader inside pages and the terminal (components/ui/LiquidLogoLoader.tsx).
+         Only transforms and opacity move, every loop ends where it began, and
+         the waves and the level share one 4.8 second cycle. -->
+    <style>
+      body { background-color: #0d1117; }
+      #loader {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #0d1117;
+      }
+      #loader[hidden] { display: none; }
+      .ck-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+      /* The mark, cut from the official file. Unfilled, it is the interface's line colour. */
+      .ck-mark {
+        position: relative;
+        display: block;
+        flex: none;
+        overflow: hidden;
+        background-color: #263248;
+        --ck-shape: url("data:image/webp;base64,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");
+        -webkit-mask: var(--ck-shape) 0 0 / 100% 100% no-repeat;
+        mask: var(--ck-shape) 0 0 / 100% 100% no-repeat;
+      }
+      #loader .ck-mark { width: 76px; height: 72px; animation: ck-in 240ms ease-out 120ms both; }
+      .ck-late { display: block; animation: ck-in 240ms ease-out 200ms both; }
+
+      .ck-level, .ck-wave { position: absolute; top: 0; left: 0; display: block; }
+      .ck-level {
+        width: 100%;
+        height: 115%;
+        will-change: transform;
+        animation: ck-rise 1.4s cubic-bezier(0.22, 0.7, 0.3, 1) both, ck-swell 4.8s ease-in-out 1.4s infinite;
+      }
+      .ck-waiting .ck-level { animation: ck-swell 4.8s ease-in-out infinite; }
+      .ck-filling .ck-level { animation: ck-fill var(--ck-fill, 900ms) cubic-bezier(0.33, 0, 0.2, 1) both; }
+      .ck-wave {
+        width: 200%;
+        height: 100%;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' preserveAspectRatio='none'%3E%3Cpath fill='%2300a859' d='M0 6C22 0 38 0 60 6S98 12 120 6V120H0Z'/%3E%3C/svg%3E") 0 0 / 50% 100% repeat-x;
+        will-change: transform;
+        animation: ck-flow 2.4s linear infinite;
+      }
+      .ck-wave-back {
+        top: -4%;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' preserveAspectRatio='none'%3E%3Cpath fill='%23007a42' d='M0 6C22 0 38 0 60 6S98 12 120 6V120H0Z'/%3E%3C/svg%3E");
+        animation-duration: 4.8s;
+        animation-delay: -2.4s;
+      }
+
+      @keyframes ck-in { from { opacity: 0; } }
+      @keyframes ck-rise { from { transform: translateY(84%); } to { transform: translateY(24%); } }
+      @keyframes ck-swell { 0%, 100% { transform: translateY(24%); } 50% { transform: translateY(33%); } }
+      @keyframes ck-fill { from { transform: translateY(100%); } to { transform: translateY(-10%); } }
+      @keyframes ck-flow { to { transform: translateX(-50%); } }
+      @keyframes ck-breathe { 50% { opacity: 0.45; } }
+
+      /* Less motion: the level stands still and the mark slowly dims and brightens. */
+      @media (prefers-reduced-motion: reduce) {
+        .ck-level, .ck-waiting .ck-level { animation: none; transform: translateY(24%); }
+        .ck-filling .ck-level { animation: none; transform: translateY(-10%); }
+        .ck-wave { animation: none; }
+        .ck-mark { animation: ck-breathe 2.4s ease-in-out infinite; }
+        #loader .ck-mark { animation: ck-in 240ms ease-out 120ms both, ck-breathe 2.4s ease-in-out 360ms infinite; }
+        .ck-filling { animation: none; }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  </head>
+  <body>
+    <div id="loader" role="status">
+      <span class="ck-mark" aria-hidden="true">
+        <span class="ck-level"><span class="ck-wave ck-wave-back"></span><span class="ck-wave"></span></span>
+      </span>
+      <span class="ck-words">Loading</span>
+    </div>
     <!-- Every family the app uses, in one request the browser can start while
          the HTML is still streaming. JetBrains Mono moved here from an @import
          in index.css, which duplicated Poppins and Montserrat and could not
-         begin until that stylesheet had itself been fetched and parsed. -->
+         begin until that stylesheet had itself been fetched and parsed. It sits
+         below the loading screen because a stylesheet in the head holds back
+         everything, and that screen needs no web font. -->
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  </head>
-  <body>
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Trophy, GraduationCap, Loader2 } from 'lucide-react';
+import { Trophy, GraduationCap } from 'lucide-react';
+import { PageLoader } from '../components/ui/LiquidLogoLoader';
 import PageHeader from '../components/ui/PageHeader';
 import Avatar from '../components/ui/Avatar';
 import LeaderboardPodium from '../components/leaderboard/LeaderboardPodium';
@@ -167,9 +168,7 @@ const LeaderboardPage: React.FC = () => {
 
       {/* ── Board ── */}
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="animate-spin text-[#00a859]" size={26} />
-        </div>
+        <PageLoader />
       ) : entries.length === 0 ? (
         <div className="text-center py-16">
           <div className="w-14 h-14 rounded-2xl bg-[#121a2a] border border-[#263248] flex items-center justify-center mx-auto mb-4">

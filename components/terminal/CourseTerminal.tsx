@@ -312,7 +312,7 @@ const CourseTerminal = forwardRef<CourseTerminalHandle, CourseTerminalProps>(({ 
         <div
           className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0a0e14] transition-opacity duration-300 ${bootHide ? 'opacity-0' : 'opacity-100'}`}
         >
-          <LiquidLogoLoader size={76} fill fillMs={780} />
+          <LiquidLogoLoader size={57} motion="filling" fillMs={780} />
           <p className="text-[11px] tracking-[0.2em] text-[#4b5a72]">booting practice shell…</p>
         </div>
       )}

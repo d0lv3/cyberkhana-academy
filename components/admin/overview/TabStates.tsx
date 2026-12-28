@@ -1,10 +1,11 @@
 import React from 'react';
 import EnhancedCard from '../../ui/EnhancedCard';
+import { PageLoader } from '../../ui/LiquidLogoLoader';
 
 /** What a tab shows before its data has arrived, or when it could not. */
 export const TabLoading: React.FC<{ ar: boolean }> = ({ ar }) => (
-  <EnhancedCard padding="xl" className="text-center">
-    <p className="text-sm text-[#8592ad]">{ar ? 'جارٍ التحميل...' : 'Loading...'}</p>
+  <EnhancedCard padding="xl">
+    <PageLoader label={ar ? 'جارٍ التحميل' : 'Loading'} className="py-6" />
   </EnhancedCard>
 );
 

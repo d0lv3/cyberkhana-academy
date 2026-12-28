@@ -13,6 +13,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { confirmDialog } from '../../ui/ConfirmHost';
+import { PageLoader } from '../../ui/LiquidLogoLoader';
 import { useLang } from '../../../contexts/LangContext';
 import type { Lang } from '../../../services/contentLang';
 import { STATUS_META, type ContentStatus } from '../../../services/creatorTypes';
@@ -627,9 +628,7 @@ const EditorFrame: React.FC<EditorFrameProps> = ({
       )}
 
       {!ready ? (
-        <p role="status" className="flex items-center justify-center gap-3 rounded-2xl border border-[#263248] bg-[#121a2a] px-6 py-16 text-sm text-[#9aa5bf]">
-          <Loader2 size={17} aria-hidden className="animate-spin" /> {t('Opening', 'جارٍ الفتح')}
-        </p>
+        <PageLoader label={t('Opening', 'جارٍ الفتح')} className="rounded-2xl border border-[#263248] bg-[#121a2a] px-6 py-16" />
       ) : (
         <div className={showPreview && view.wide ? 'grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-6' : ''}>
           {/* Hidden, not removed, behind a preview that takes its place: what

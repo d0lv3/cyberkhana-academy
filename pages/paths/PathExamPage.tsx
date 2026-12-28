@@ -18,7 +18,6 @@ import {
   Flag,
   Hourglass,
   ListChecks,
-  Loader2,
   Lock,
   Percent,
   RefreshCw,
@@ -29,6 +28,7 @@ import {
 } from 'lucide-react';
 import Button from '../../components/ui/EnhancedButton';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
+import { PageLoader } from '../../components/ui/LiquidLogoLoader';
 import BrandLogo from '../../components/ui/BrandLogo';
 import { confirmDialog } from '../../components/ui/ConfirmHost';
 import { useLang } from '../../contexts/LangContext';
@@ -984,7 +984,7 @@ const PathExamPage: React.FC = () => {
       <Shell title={title} onBack={back} backLabel={backLabel}>
         <div className="flex flex-col items-center gap-4 py-24 text-center">
           {loadError === 'none' ? (
-            <Loader2 size={26} className="animate-spin text-[#00a859]" />
+            <PageLoader className="" />
           ) : (
             <>
               <p className="max-w-sm text-sm text-[#9aa5bf]">

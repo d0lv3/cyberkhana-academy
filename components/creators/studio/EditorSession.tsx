@@ -1,8 +1,8 @@
 import React, { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { useLang } from '../../../contexts/LangContext';
 import { useSyncStatus } from '../../../hooks/useSyncStatus';
+import { PageLoader } from '../../ui/LiquidLogoLoader';
 import type { StudioType } from './studioTypes';
 import { btnPrimary, cardCls } from './ui';
 
@@ -29,11 +29,7 @@ export const MissingItem: React.FC<{ type: StudioType; foreign?: boolean }> = ({
   const { loading } = useSyncStatus();
   const t = (en: string, ar: string) => (lang === 'ar' ? ar : en);
   if (loading) {
-    return (
-      <p role="status" className={`${cardCls} flex items-center justify-center gap-3 px-6 py-16 text-sm text-[#9aa5bf]`}>
-        <Loader2 size={17} aria-hidden className="animate-spin" /> {t('Opening', 'جارٍ الفتح')}
-      </p>
-    );
+    return <PageLoader label={t('Opening', 'جارٍ الفتح')} className={`${cardCls} px-6 py-16`} />;
   }
   return (
     <section className={`${cardCls} px-6 py-14 text-center`}>

@@ -10,13 +10,13 @@ import {
   Pencil,
   EyeOff,
   UserX,
-  Loader2,
   ListOrdered,
   ChevronRight,
 } from 'lucide-react';
 import Avatar from '../components/ui/Avatar';
 import Button from '../components/ui/EnhancedButton';
 import LevelBadge from '../components/ui/LevelBadge';
+import { PageLoader } from '../components/ui/LiquidLogoLoader';
 import MemberTags from '../components/ui/MemberTags';
 import SocialLinksRow from '../components/profile/SocialLinks';
 import { CertificateCards } from '../components/profile/CertificateList';
@@ -119,11 +119,7 @@ const PublicProfilePage: React.FC = () => {
     published.lessons.length + published.units.length + published.modules.length + published.paths.length;
 
   if (state.status === 'loading') {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <Loader2 className="animate-spin text-[#00a859]" size={26} />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (!profile) {
