@@ -168,6 +168,11 @@ export function moduleLearnPath(m: Pick<FundamentalModule, 'category' | 'slug'>)
   return `${modulePath(m)}/learn`;
 }
 
+/** One lesson of it. The learn page on its own opens the first unfinished one. */
+export function moduleLessonPath(m: Pick<FundamentalModule, 'category' | 'slug'>, lessonId: string): string {
+  return `${moduleLearnPath(m)}/${encodeURIComponent(lessonId)}`;
+}
+
 export const getFundamentalsByCategory = (category: FundamentalModule['category']) =>
   mergeFundamentalModules(fundamentalModules).filter((m) => m.category === category);
 

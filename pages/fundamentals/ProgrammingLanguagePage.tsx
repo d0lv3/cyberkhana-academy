@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { BookOpen, Trophy, Youtube, Check, ChevronDown, PlayCircle } from 'lucide-react';
+import { BookOpen, Trophy, Youtube, Check, ChevronDown } from 'lucide-react';
 import Button from '../../components/ui/EnhancedButton';
 import PageHeader from '../../components/ui/PageHeader';
 import EmptyState from '../../components/ui/EmptyState';
 import { AuthorCredits } from '../../components/ui/AuthorChip';
-import ModuleActionButton from '../../components/fundamentals/ModuleActionButton';
+import ContinueStrip, { StripDot } from '../../components/fundamentals/ContinueStrip';
 import { useLang } from '../../contexts/LangContext';
 import { getLanguage } from '../../data/programming';
 import { courseSteps, stepPath } from '../../data/programming/courseMap';
 import type { ProgrammingConcept } from '../../data/programming';
+import { islandTrail } from '../../services/courseNav';
 import { useProgrammingDone } from '../../hooks/useCourseProgress';
 import { conceptXp, languageXp } from '../../services/xpService';
 import { creditsOf, type ContentCredit } from '../../services/creatorTypes';
@@ -29,9 +30,6 @@ import { creditsOf, type ContentCredit } from '../../services/creatorTypes';
 
 const TRAIL_DONE = '#00a859';
 const TRAIL_TODO = '#33415e';
-
-/** A title short enough to sit in a button beside the summary. */
-const shortTitle = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /** Credit is shown for modules a creator added. Built-in courses carry no
  *  author of their own, and "by CyberKhana" on every row would be noise. */
@@ -112,9 +110,9 @@ const ProgrammingLanguagePage: React.FC = () => {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <h2 className="text-xl font-bold text-[#f3f6ff] mb-4">Language not found</h2>
+          <h2 className="text-xl font-bold text-[#f3f6ff] mb-4">{ar ? 'اللغة غير موجودة' : 'Language not found'}</h2>
           <Button variant="outline" onClick={() => navigate('/fundamentals/programming')}>
-            Back to Programming
+            {ar ? 'العودة إلى البرمجة' : 'Back to Programming'}
           </Button>
         </div>
       </div>
@@ -123,8 +121,7 @@ const ProgrammingLanguagePage: React.FC = () => {
 
   const header = (
     <PageHeader
-      backTo="/fundamentals/programming"
-      backLabel={ar ? 'البرمجة' : 'Programming'}
+      crumbs={[...islandTrail('programming', lang), { label: language.name }]}
       title={language.name}
       subtitle={language.description[lang]}
       iconNode={
@@ -167,7 +164,6 @@ const ProgrammingLanguagePage: React.FC = () => {
   const challengesDone = challenges.filter((s) => done.has(s.concept.id)).length;
   // Read after `done` changes, so it moves with every finished step.
   const xpEarned = done.size > 0 ? languageXp(langSlug) : 0;
-  const pct = steps.length ? Math.round((doneCount / steps.length) * 100) : 0;
   const next = steps.find((s) => !done.has(s.concept.id)) ?? null;
   const currentModuleId = next?.module.id ?? null;
 
@@ -188,58 +184,34 @@ const ProgrammingLanguagePage: React.FC = () => {
       {header}
 
       {/* ── Where you are, and the way on ── */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#263248] bg-[#121a2a] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-[#9aa5bf]">
-            {ar ? (
-              <>
-                الخطوات: <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> من {steps.length}
-                <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-                التحديات: <span className="font-semibold text-[#f3f6ff]">{challengesDone}</span> من {challenges.length}
-                <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-                نقاط الخبرة:{' '}
-                <span className="font-semibold text-[#00a859]" dir="ltr">
-                  {xpEarned.toLocaleString('en-US')}
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> of {steps.length} steps
-                <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-                <span className="font-semibold text-[#f3f6ff]">{challengesDone}</span> of {challenges.length}{' '}
-                {challenges.length === 1 ? 'challenge' : 'challenges'}
-                <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-                <span className="font-semibold text-[#00a859]">{xpEarned.toLocaleString('en-US')}</span> XP
-              </>
-            )}
-          </p>
-          <div
-            className="mt-2.5 h-2 max-w-md overflow-hidden rounded-full bg-[#0a0f18]"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={pct}
-          >
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#00a859] to-[#9fef00] transition-all duration-700"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-        {next ? (
-          <ModuleActionButton
-            onClick={() => navigate(stepPath(langSlug, next))}
-            icon={<PlayCircle size={17} />}
-          >
-            {doneCount === 0 ? (ar ? 'ابدأ: ' : 'Start: ') : ar ? 'تابع: ' : 'Continue: '}
-            {shortTitle(next.concept.title[lang] || next.concept.title.en)}
-          </ModuleActionButton>
+      <ContinueStrip
+        count={doneCount}
+        total={steps.length}
+        next={next && { title: next.concept.title[lang] || next.concept.title.en, route: stepPath(langSlug, next) }}
+        doneLabel={ar ? 'أكملت كل الخطوات' : 'Every step is done'}
+      >
+        {ar ? (
+          <>
+            الخطوات: <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> من {steps.length}
+            <StripDot />
+            التحديات: <span className="font-semibold text-[#f3f6ff]">{challengesDone}</span> من {challenges.length}
+            <StripDot />
+            نقاط الخبرة:{' '}
+            <span className="font-semibold text-[#00a859]" dir="ltr">
+              {xpEarned.toLocaleString('en-US')}
+            </span>
+          </>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#00a859]">
-            <Check size={16} /> {ar ? 'أكملت كل الخطوات' : 'Every step is done'}
-          </span>
+          <>
+            <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> of {steps.length} steps
+            <StripDot />
+            <span className="font-semibold text-[#f3f6ff]">{challengesDone}</span> of {challenges.length}{' '}
+            {challenges.length === 1 ? 'challenge' : 'challenges'}
+            <StripDot />
+            <span className="font-semibold text-[#00a859]">{xpEarned.toLocaleString('en-US')}</span> XP
+          </>
         )}
-      </div>
+      </ContinueStrip>
 
       {/* ── The modules, down a dashed line ── */}
       <ol className="space-y-4">

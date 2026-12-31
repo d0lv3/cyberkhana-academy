@@ -1,21 +1,7 @@
-import LessonLanguageSwitcher from '../../components/ui/LessonLanguageSwitcher';
 import { withLessonLanguage } from '../../components/ui/LessonLanguage';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  BookOpen,
-  Activity,
-  Clock,
-  Tag,
-  CheckCircle2,
-  ChevronRight,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-} from 'lucide-react';
+import { BookOpen, Activity, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { getNetworkingLesson, getNetworkingPath } from '../../data/networking';
 import CourseViewerSidebar, { type SidebarModule } from '../../components/CourseViewerSidebar';
 import { NetworkSimulator } from '../../components/network-sim';
@@ -39,7 +25,12 @@ import {
   type FailReason,
   type QuizAnswer,
 } from '../../services/completionService';
-import CompletionNotice from '../../components/ui/CompletionNotice';
+import LessonHeader from '../../components/lesson/LessonHeader';
+import LessonBar from '../../components/lesson/LessonBar';
+import LessonEnding from '../../components/lesson/LessonEnding';
+import LessonPlace from '../../components/lesson/LessonPlace';
+import { gateTarget, scrollToGate } from '../../components/lesson/gate';
+import { afterCourse, islandTrail } from '../../services/courseNav';
 import { requestFeedback } from '../../components/feedback/FeedbackHost';
 
 type Tab = 'content' | 'simulation';
@@ -126,15 +117,15 @@ const NetworkingLessonPage: React.FC = () => {
   /* The server records the lesson, marking the quiz again when it has one,
      and the tick comes back through the progress event with its answer, which
      is also what puts it on the contents beside the lesson. */
-  const handleComplete = async (answers?: QuizAnswer[]) => {
-    if (!lesson || saving) return;
+  const handleComplete = async (answers?: QuizAnswer[]): Promise<boolean> => {
+    if (!lesson || saving) return false;
     setSaving(true);
     setFailure(null);
     const outcome = await completeNetworkingLesson(lesson.id, answers ? { answers } : undefined);
     setSaving(false);
     if (outcome.status === 'failed') {
       setFailure({ id: lesson.id, reason: outcome.reason });
-      return;
+      return false;
     }
     /* Finishing the lesson is the moment the learner has an opinion about it.
        The title is stored in English so the studio's list reads as one list
@@ -144,12 +135,17 @@ const NetworkingLessonPage: React.FC = () => {
       contextId: lesson.id,
       contextTitle: lesson.title.en || lesson.title.ar,
     });
+    return true;
   };
+
+  /* Past the last lesson. It belongs to that lesson, so opening any other one
+     closes it. */
+  const [endingAt, setEndingAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (!lesson) return;
 
-    /* The contents and the Continue button both swap the slug underneath one
+    /* The contents and the bar below both swap the slug underneath one
      * mounted component, so anything chosen for the last lesson has to be set
      * back: a reader who left the simulation showing would otherwise land on
      * the next lesson's simulation instead of its first paragraph. */
@@ -168,9 +164,9 @@ const NetworkingLessonPage: React.FC = () => {
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0d1117]">
         <div className="text-center">
-          <h2 className="text-xl font-bold text-[#f3f6ff] mb-4">Lesson not found</h2>
+          <h2 className="text-xl font-bold text-[#f3f6ff] mb-4">{ar ? 'الدرس غير موجود' : 'Lesson not found'}</h2>
           <Button variant="outline" onClick={() => navigate('/fundamentals/networking')}>
-            Back to Networking
+            {ar ? 'العودة إلى الشبكات' : 'Back to Networking'}
           </Button>
         </div>
       </div>
@@ -184,7 +180,7 @@ const NetworkingLessonPage: React.FC = () => {
   const splitView = showSim && simOpen;
 
   /* ── Where this lesson sits on the path, and where it leads ──
-     "Next" follows the Networking page's own order: through the units, then
+     The bar follows the Networking page's own order: through the units, then
      the lessons no unit lists. */
   const currentIdx = path.ordered.findIndex((l) => l.id === lesson.id);
   const nextLesson: NetworkingLesson | null =
@@ -194,11 +190,22 @@ const NetworkingLessonPage: React.FC = () => {
      stacking on it, so the back button means "leave Networking" wherever you
      stopped, instead of walking you back up every lesson you read. The way
      out of the track is the arrow in the header, which names where it goes. */
-  const goToLesson = (next: NetworkingLesson) =>
+  const goToLesson = (next: NetworkingLesson) => {
+    setEndingAt(null);
     navigate(`/fundamentals/networking/lesson/${next.slug}`, { replace: true });
-  const goToNext = () => {
-    if (nextLesson) goToLesson(nextLesson);
   };
+  const ending = endingAt === lesson.id;
+  const goNext = () => {
+    if (nextLesson) goToLesson(nextLesson);
+    else setEndingAt(lesson.id);
+  };
+  const goPrevious = () => {
+    if (ending) setEndingAt(null);
+    else if (currentIdx > 0) goToLesson(path.ordered[currentIdx - 1]);
+  };
+  const left = path.ordered.filter((l) => !doneIds.has(l.id) && !pendingIds.includes(l.id));
+  const questions = lesson.quiz ?? [];
+  const trail = [...islandTrail('networking', lang), { label: lesson.title[lang] || lesson.title.en }];
   const unitIdx = path.units.findIndex((s) => s.lessons.some((l) => l.id === lesson.id));
   const unitStop = unitIdx >= 0 ? path.units[unitIdx] : null;
 
@@ -213,83 +220,16 @@ const NetworkingLessonPage: React.FC = () => {
   return (
     <div className="lesson-shell fixed inset-0 z-40 flex flex-col bg-[#0d1117] text-[#d2d7e3]">
 
-      {/* ── HEADER ── */}
-      <header className="flex-shrink-0 h-14 border-b border-[#263248] bg-[#121a2a] px-3 md:px-6 flex items-center justify-between gap-2 z-20">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          {/* Out of the lesson, not back one lesson. The track is walked by
-              replacing the entry rather than stacking on it, so history has
-              nothing useful to step back to anyway. */}
-          <button
-            onClick={() => navigate('/fundamentals/networking')}
-            title={ar ? 'العودة إلى الشبكات' : 'Back to Networking'}
-            aria-label={ar ? 'العودة إلى الشبكات' : 'Back to Networking'}
-            className="text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors inline-flex items-center justify-center touch:min-h-tap touch:min-w-tap -ms-2"
-          >
-            <ArrowLeft className="w-5 h-5 rtl-flip" />
-          </button>
-          <button
-            className="lg:hidden inline-flex min-h-tap min-w-tap shrink-0 items-center justify-center text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors"
-            onClick={() => setTocMobileOpen(true)}
-            title={ar ? 'محتويات المسار' : 'Course contents'}
-            aria-label={ar ? 'محتويات المسار' : 'Course contents'}
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <button
-            className="hidden lg:inline-flex text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors"
-            onClick={toggleToc}
-            title={
-              tocCollapsed
-                ? ar ? 'إظهار محتويات المسار' : 'Show course contents'
-                : ar ? 'إخفاء محتويات المسار' : 'Hide course contents'
-            }
-            aria-label={
-              tocCollapsed
-                ? ar ? 'إظهار محتويات المسار' : 'Show course contents'
-                : ar ? 'إخفاء محتويات المسار' : 'Hide course contents'
-            }
-            aria-pressed={!tocCollapsed}
-          >
-            {tocCollapsed ? (
-              <PanelLeftOpen className="w-5 h-5 rtl-flip" />
-            ) : (
-              <PanelLeftClose className="w-5 h-5 rtl-flip" />
-            )}
-          </button>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="text-sm font-bold text-[#f3f6ff] truncate max-w-[260px]">
-              {lesson.title[lang] || lesson.title.en}
-            </h1>
-          </div>
-          <div className="hidden lg:flex items-center gap-2" dir="ltr">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-              <Clock size={10} /> {lesson.estimatedMinutes} min
-            </span>
-            {simulation && showSim && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-                <Activity size={10} /> {simulation.steps.length} steps
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <LessonLanguageSwitcher />
-          {/* Tags (desktop) */}
-          <div className="hidden md:flex items-center gap-1.5">
-            {lesson.tags.slice(0, 4).map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#0e1522] border border-[#263248] text-[#8592ad]"
-              >
-                <Tag size={8} /> {tag}
-              </span>
-            ))}
-          </div>
-
+      <LessonHeader
+        trail={trail}
+        onOpenContents={() => setTocMobileOpen(true)}
+        contentsHidden={tocCollapsed}
+        onToggleContents={toggleToc}
+        pinAt="lg"
+      >
           {/* Minimise / restore the simulation. Desktop only: on a phone the
               two panes are tabs, so there is nothing to minimise. */}
-          {showSim && (
+          {showSim && !ending && (
             <button
               onClick={() => setSimOpen((open) => !open)}
               title={
@@ -312,11 +252,10 @@ const NetworkingLessonPage: React.FC = () => {
               {lang === 'ar' ? 'المحاكاة' : 'Simulation'}
             </button>
           )}
-        </div>
-      </header>
+      </LessonHeader>
 
       {/* ── MOBILE TAB SWITCHER (only when there is a second pane to switch to) ── */}
-      {showSim && (
+      {showSim && !ending && (
         <div className="md:hidden flex border-b border-[#263248] bg-[#121a2a]">
           <button
             aria-pressed={mobileTab === 'content'}
@@ -364,14 +303,24 @@ const NetworkingLessonPage: React.FC = () => {
           onMobileClose={() => setTocMobileOpen(false)}
           collapsed={tocCollapsed}
           groupNoun={{ en: 'Unit', ar: 'المرحلة' }}
-          title={{ en: 'Course contents', ar: 'محتويات المسار' }}
           pinAt="lg"
         />
 
-        {/* ── Reading and watching ──
+        {ending ? (
+          <LessonEnding
+            course={{ title: trail[1].label, route: '/fundamentals/networking' }}
+            left={left.map((l) => ({ id: l.id, title: l.title[lang] || l.title.en }))}
+            next={afterCourse('networking')}
+            onOpen={(id) => {
+              const picked = path.ordered.find((l) => l.id === id);
+              if (picked) goToLesson(picked);
+            }}
+          />
+        ) : (
+        /* ── Reading and watching ──
              The split is measured here rather than across the whole body, so
              the share a reader chose stays a share of what they read in,
-             whether or not the contents are beside it. ── */}
+             whether or not the contents are beside it. ── */
         <div ref={bodyRef} className="min-w-0 min-h-0 flex-1 flex overflow-hidden">
 
           {/* ── Markdown content. Takes whatever the simulation is not using, which
@@ -391,19 +340,11 @@ const NetworkingLessonPage: React.FC = () => {
               {/* ── Where this is, and who wrote it ── */}
               <div className="mb-8 border-b border-[#263248] pb-5">
                 {unitStop && (
-                  <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[#60a5fa]">
-                    {ar ? `المرحلة ${unitIdx + 1}` : `Unit ${unitIdx + 1}`}
-                    <span className="mx-1.5 text-[#4d5a73]" aria-hidden>·</span>
-                    <span className="normal-case tracking-normal">
-                      {unitStop.unit.title[lang] || unitStop.unit.title.en}
-                    </span>
-                    <span className="mx-1.5 text-[#4d5a73]" aria-hidden>·</span>
-                    <span className="normal-case tracking-normal text-[#8592ad]">
-                      {ar
-                        ? `الدرس ${unitStop.lessons.findIndex((l) => l.id === lesson.id) + 1} من ${unitStop.lessons.length}`
-                        : `Lesson ${unitStop.lessons.findIndex((l) => l.id === lesson.id) + 1} of ${unitStop.lessons.length}`}
-                    </span>
-                  </p>
+                  <LessonPlace
+                    className="mb-2.5"
+                    label={ar ? `المرحلة ${unitIdx + 1}` : `Unit ${unitIdx + 1}`}
+                    title={unitStop.unit.title[lang] || unitStop.unit.title.en}
+                  />
                 )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#8592ad]">
                   <span className="text-[#8592ad]">{ar ? 'بقلم' : 'Written by'}</span>
@@ -423,79 +364,32 @@ const NetworkingLessonPage: React.FC = () => {
                       </span>
                     </>
                   )}
+                  {lesson.estimatedMinutes > 0 && (
+                    <>
+                      <span aria-hidden className="text-[#4d5a73]">·</span>
+                      <span>
+                        {lesson.estimatedMinutes} {ar ? 'دقيقة' : 'min'}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
               <LessonMarkdown content={tFor(lesson.markdownContent, lang)} />
 
-              {/* ── Completion, quiz-gated when the lesson has one ── */}
-              <div className="mt-10 pt-6 border-t border-[#263248] space-y-4">
-                {done && (
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#00a859]">
-                    <CheckCircle2 size={18} /> {lang === 'ar' ? 'تم إكمال الدرس' : 'Lesson completed'}
-                  </div>
-                )}
-                {(lesson.quiz?.length ?? 0) > 0 ? (
+              {questions.length > 0 && (
+                <div {...gateTarget} className="mt-10 border-t border-[#263248] pt-6">
                   <LessonQuiz
                     key={lesson.id}
-                    questions={lesson.quiz!}
+                    questions={questions}
                     check={(index, answer) =>
-                      checkQuizAnswer({ kind: 'networking', stopId: lesson.id }, index, lesson.quiz!.length, answer)
+                      checkQuizAnswer({ kind: 'networking', stopId: lesson.id }, index, questions.length, answer)
                     }
                     onPass={(answers) => void handleComplete(answers)}
                     passed={done}
                   />
-                ) : (
-                  !done && !pendingAt && (
-                    <Button
-                      variant="primary"
-                      onClick={() => void handleComplete()}
-                      isLoading={saving}
-                      leftIcon={<CheckCircle2 size={16} />}
-                    >
-                      {lang === 'ar' ? 'وضع علامة كمكتمل' : 'Mark as complete'}
-                    </Button>
-                  )
-                )}
-                {!done && (
-                  <CompletionNotice
-                    readyAt={pendingAt}
-                    failure={failure?.id === lesson.id ? failure.reason : null}
-                  />
-                )}
-
-                {/* ── Once the lesson is done, the way on is right here, rather
-                     than back out through the lesson list. ── */}
-                {done &&
-                  (nextLesson ? (
-                    <div className="rounded-xl border border-[#263248] bg-[#0e1626] p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8592ad]">
-                        {lang === 'ar' ? 'الدرس التالي' : 'Next lesson'}
-                      </p>
-                      <p className="mt-1 mb-3 text-sm font-bold text-[#f3f6ff]">
-                        {nextLesson.title[lang] || nextLesson.title.en}
-                      </p>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={goToNext}
-                        rightIcon={<ChevronRight size={14} className="rtl-flip" />}
-                      >
-                        {lang === 'ar' ? 'متابعة' : 'Continue'}
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => navigate('/fundamentals/networking')}
-                    >
-                      {lang === 'ar'
-                        ? 'أنهيت كل دروس الشبكات، عد إلى القائمة'
-                        : 'That is every networking lesson, back to the list'}
-                    </Button>
-                  ))}
-              </div>
+                </div>
+              )}
             </article>
           </div>
 
@@ -547,7 +441,33 @@ const NetworkingLessonPage: React.FC = () => {
             </>
           )}
         </div>
+        )}
       </div>
+
+      <LessonBar
+        index={currentIdx}
+        total={path.ordered.length}
+        done={done}
+        pendingAt={pendingAt}
+        failure={failure?.id === lesson.id ? failure.reason : null}
+        saving={saving}
+        gate={
+          questions.length > 0
+            ? {
+                kind: 'quiz',
+                go: () => {
+                  setMobileTab('content');
+                  scrollToGate();
+                },
+              }
+            : null
+        }
+        ending={ending}
+        doneCount={path.ordered.length - left.length}
+        onPrevious={goPrevious}
+        onNext={goNext}
+        onComplete={() => void handleComplete().then((ok) => ok && goNext())}
+      />
     </div>
   );
 };

@@ -1,22 +1,7 @@
-import LessonLanguageSwitcher from '../../components/ui/LessonLanguageSwitcher';
 import { withLessonLanguage } from '../../components/ui/LessonLanguage';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  BookOpen,
-  Code,
-  ChevronRight,
-  ChevronDown,
-  Menu,
-  Trophy,
-  CheckCircle2,
-  Youtube,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-} from 'lucide-react';
+import { BookOpen, Code, ChevronDown, Youtube, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { getLanguage, getModule, getConcept } from '../../data/programming';
 import { courseSteps, stepPath, type CourseStep } from '../../data/programming/courseMap';
 import CourseViewerSidebar, { type SidebarModule } from '../../components/CourseViewerSidebar';
@@ -35,7 +20,11 @@ import { useTocCollapsed } from '../../hooks/useTocCollapsed';
 import { useProgrammingDone } from '../../hooks/useCourseProgress';
 import { completeProgrammingConcept, getProgrammingDone, recordActivity } from '../../services/progressService';
 import { usePendingCompletion, usePendingStops, type FailReason } from '../../services/completionService';
-import CompletionNotice from '../../components/ui/CompletionNotice';
+import LessonHeader from '../../components/lesson/LessonHeader';
+import LessonBar from '../../components/lesson/LessonBar';
+import LessonEnding from '../../components/lesson/LessonEnding';
+import LessonPlace from '../../components/lesson/LessonPlace';
+import { afterCourse, islandTrail } from '../../services/courseNav';
 import { requestFeedback } from '../../components/feedback/FeedbackHost';
 
 type Tab = 'content' | 'code';
@@ -62,6 +51,7 @@ const ProgrammingLessonPage: React.FC = () => {
   }>();
   const navigate = useNavigate();
   const { lang, t } = useLang();
+  const ar = lang === 'ar';
 
   const language = getLanguage(langSlug || '');
   const mod = getModule(langSlug || '', moduleSlug || '');
@@ -120,23 +110,35 @@ const ProgrammingLessonPage: React.FC = () => {
     [language, lang]
   );
 
-  const concepts = mod?.concepts ?? [];
-
-  /* "Next" walks the whole course, the same path the course map draws: the
-     step after a module's last one is the first of the next. Going back, or
-     anywhere else, is what the contents beside the lesson are for. */
+  /* Both ways along the bar walk the whole course, the same path the course
+     map draws: the step after a module's last one is the first of the next. */
   const steps = language ? courseSteps(language) : [];
   const stepIdx = steps.findIndex((s) => s.module.slug === moduleSlug && s.concept.slug === conceptSlug);
   const nextStep: CourseStep | null =
     stepIdx >= 0 && stepIdx < steps.length - 1 ? steps[stepIdx + 1] : null;
   const here: CourseStep | null = stepIdx >= 0 ? steps[stepIdx] : null;
 
+  /* Past the last step. It belongs to that step, so opening any other one
+     closes it. */
+  const [endingAt, setEndingAt] = useState<string | null>(null);
+  const ending = !!concept && endingAt === concept.id;
+
   /* Moving through the course replaces the step in the history rather than
      stacking on it, so the back button means "leave the course" wherever you
      stopped, instead of walking back up every lesson you read. The way out is
      the arrow in the header, which names where it goes. */
-  const goTo = (step: Pick<CourseStep, 'module' | 'concept'>) =>
+  const goTo = (step: Pick<CourseStep, 'module' | 'concept'>) => {
+    setEndingAt(null);
     navigate(stepPath(langSlug || '', step), { replace: true });
+  };
+  const goNext = () => {
+    if (nextStep) goTo(nextStep);
+    else if (concept) setEndingAt(concept.id);
+  };
+  const goPrevious = () => {
+    if (ending) setEndingAt(null);
+    else if (stepIdx > 0) goTo(steps[stepIdx - 1]);
+  };
 
   /* The server records the step, comparing a challenge's test outputs first,
      and the tick comes back through the progress event with its answer, which
@@ -182,7 +184,15 @@ const ProgrammingLessonPage: React.FC = () => {
     const done = completed.has(concept.id) || pendingAt ? completed : await markDone(concept.id);
     if (!done) return;
     askAboutModule(done);
-    if (nextStep) goTo(nextStep);
+    goNext();
+  };
+
+  /* To the editor, wherever it is: another tab on a phone, or a pane that
+     may have been put away. */
+  const openEditor = () => {
+    setMobileTab('code');
+    setCodeOpen(true);
+    requestAnimationFrame(() => workspaceRef.current?.querySelector<HTMLElement>('.cm-content')?.focus());
   };
 
   // Remember this as the learner's most recent activity (dashboard "Jump back in").
@@ -216,114 +226,49 @@ const ProgrammingLessonPage: React.FC = () => {
 
   const isChallenge = concept.type === 'challenge';
   const isDone = completed.has(concept.id);
+  const finished = (id: string) => completed.has(id) || pendingIds.includes(id);
+  const left = steps.filter((s) => !finished(s.concept.id));
+  const courseRoute = `/fundamentals/programming/${langSlug}`;
 
   return (
     <div className="lesson-shell fixed inset-0 z-40 flex flex-col bg-[#0d1117] text-[#d2d7e3]">
 
-      {/* ── HEADER ── */}
-      <header className="flex-shrink-0 h-14 border-b border-[#263248] bg-[#121a2a] px-3 md:px-6 flex items-center justify-between gap-2 z-20">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <button
-            onClick={() => navigate(`/fundamentals/programming/${langSlug}`)}
-            title={lang === 'ar' ? 'خريطة المنهج' : 'Course map'}
-            aria-label={lang === 'ar' ? 'خريطة المنهج' : 'Course map'}
-            className="text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors inline-flex items-center justify-center touch:min-h-tap touch:min-w-tap -ms-2"
-          >
-            <ArrowLeft className="w-5 h-5 rtl-flip" />
-          </button>
-          <button
-            className="lg:hidden inline-flex min-h-tap min-w-tap shrink-0 items-center justify-center text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors"
-            onClick={() => setTocMobileOpen(true)}
-            title={lang === 'ar' ? 'محتويات المنهج' : 'Course contents'}
-            aria-label={lang === 'ar' ? 'محتويات المنهج' : 'Course contents'}
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <button
-            className="hidden lg:inline-flex text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors"
-            onClick={toggleToc}
-            title={
-              tocCollapsed
-                ? lang === 'ar' ? 'إظهار محتويات المنهج' : 'Show course contents'
-                : lang === 'ar' ? 'إخفاء محتويات المنهج' : 'Hide course contents'
-            }
-            aria-label={
-              tocCollapsed
-                ? lang === 'ar' ? 'إظهار محتويات المنهج' : 'Show course contents'
-                : lang === 'ar' ? 'إخفاء محتويات المنهج' : 'Hide course contents'
-            }
-            aria-pressed={!tocCollapsed}
-          >
-            {tocCollapsed ? (
-              <PanelLeftOpen className="w-5 h-5 rtl-flip" />
-            ) : (
-              <PanelLeftClose className="w-5 h-5 rtl-flip" />
-            )}
-          </button>
-
-          {/* Breadcrumb */}
-          <div className="hidden md:flex min-w-0 overflow-hidden items-center gap-1.5 text-xs text-[#8592ad]" dir="ltr">
-            <span className="font-medium" style={{ color: language.color }}>
-              {language.name}
-            </span>
-            <ChevronRight size={12} />
-            <span>{mod.title[lang] || mod.title.en}</span>
-            <ChevronRight size={12} />
-            <span className="text-[#f3f6ff] font-semibold">{concept.title[lang] || concept.title.en}</span>
-          </div>
-
-          {/* Mobile title */}
-          <h1 className="md:hidden text-sm font-bold text-[#f3f6ff] truncate min-w-0">
-            {concept.title[lang] || concept.title.en}
-          </h1>
-
-          {/* Type badge */}
-          {isChallenge ? (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#f3a43a]/10 border border-[#f3a43a]/20 text-[#f3a43a]">
-              <Trophy size={10} /> {t('lesson.challenge')}
-            </span>
-          ) : (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-              <BookOpen size={10} /> {t('lesson.lesson')}
-            </span>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <LessonLanguageSwitcher />
-          {/* Put the workspace away and read. Desktop only: on a phone the two
-              panes are already tabs, so there is nothing to minimise. */}
+      <LessonHeader
+        trail={[
+          ...islandTrail('programming', lang),
+          { label: language.name, to: courseRoute },
+          { label: concept.title[lang] || concept.title.en },
+        ]}
+        onOpenContents={() => setTocMobileOpen(true)}
+        contentsHidden={tocCollapsed}
+        onToggleContents={toggleToc}
+        pinAt="lg"
+      >
+        {/* Put the workspace away and read. Desktop only: on a phone the two
+            panes are already tabs, so there is nothing to minimise. */}
+        {!ending && (
           <button
             onClick={() => setCodeOpen((open) => !open)}
             title={
               codeOpen
-                ? lang === 'ar'
-                  ? 'إخفاء مساحة الكود'
-                  : 'Hide the workspace'
-                : lang === 'ar'
-                  ? 'إظهار مساحة الكود'
-                  : 'Show the workspace'
+                ? ar ? 'إخفاء مساحة الكود' : 'Hide the workspace'
+                : ar ? 'إظهار مساحة الكود' : 'Show the workspace'
             }
             aria-pressed={codeOpen}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-[#263248] bg-[#0e1522] px-2.5 py-1 text-[10px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#00a859]/40 hover:text-[#00a859]"
+            className="hidden items-center gap-1.5 rounded-md border border-[#263248] bg-[#0e1522] px-2.5 py-1 text-[10px] font-semibold text-[#9aa5bf] transition-colors hover:border-[#00a859]/40 hover:text-[#00a859] md:inline-flex"
           >
             {codeOpen ? (
               <PanelRightClose size={12} className="rtl-flip" />
             ) : (
               <PanelRightOpen size={12} className="rtl-flip" />
             )}
-            {lang === 'ar' ? 'الكود' : 'Code'}
+            {ar ? 'الكود' : 'Code'}
           </button>
-
-          {/* A row of dots stood here, one per step of this module. The
-              contents answer the same question about the whole course, and
-              the step line above the lesson answers it in words, so it was
-              two answers too many. */}
-        </div>
-      </header>
+        )}
+      </LessonHeader>
 
       {/* ── MOBILE TAB SWITCHER ── */}
-      <div className="md:hidden flex border-b border-[#263248] bg-[#121a2a]">
+      <div className={`md:hidden border-b border-[#263248] bg-[#121a2a] ${ending ? 'hidden' : 'flex'}`}>
         <button
           aria-pressed={mobileTab === 'content'}
             onClick={() => setMobileTab('content')}
@@ -369,14 +314,24 @@ const ProgrammingLessonPage: React.FC = () => {
           onMobileClose={() => setTocMobileOpen(false)}
           collapsed={tocCollapsed}
           groupNoun={{ en: 'Module', ar: 'الوحدة' }}
-          title={{ en: 'Course contents', ar: 'محتويات المنهج' }}
           pinAt="lg"
         />
 
-        {/* ── Reading and writing ──
+        {ending ? (
+          <LessonEnding
+            course={{ title: language.name, route: courseRoute }}
+            left={left.map((s) => ({ id: s.concept.id, title: s.concept.title[lang] || s.concept.title.en }))}
+            next={afterCourse('programming')}
+            onOpen={(id) => {
+              const step = steps.find((s) => s.concept.id === id);
+              if (step) goTo(step);
+            }}
+          />
+        ) : (
+        /* ── Reading and writing ──
              The split is measured here rather than across the whole body, so
              the share a reader chose stays a share of what they work in,
-             whether or not the contents are beside it. ── */}
+             whether or not the contents are beside it. ── */
         <div ref={bodyRef} className="min-w-0 min-h-0 flex-1 flex overflow-hidden">
 
           {/* ── LEFT: Markdown. Takes whatever the workspace is not using, which
@@ -421,19 +376,12 @@ const ProgrammingLessonPage: React.FC = () => {
               <article
                 className={`mx-auto px-4 py-6 sm:px-6 md:px-8 md:py-10 ${codeOpen ? 'max-w-2xl' : 'max-w-4xl'}`}
               >
-                {/* Where this step sits in the course */}
                 {here && (
-                  <p className="mb-6 text-[11px] font-bold uppercase tracking-wider text-[#00a859]">
-                    {lang === 'ar' ? `الوحدة ${here.moduleNumber}` : `Module ${here.moduleNumber}`}
-                    <span className="mx-1.5 text-[#4d5a73]" aria-hidden>·</span>
-                    <span className="normal-case tracking-normal">{mod.title[lang] || mod.title.en}</span>
-                    <span className="mx-1.5 text-[#4d5a73]" aria-hidden>·</span>
-                    <span className="normal-case tracking-normal text-[#8592ad]">
-                      {lang === 'ar'
-                        ? `الخطوة ${here.stepNumber} من ${concepts.length}`
-                        : `Step ${here.stepNumber} of ${concepts.length}`}
-                    </span>
-                  </p>
+                  <LessonPlace
+                    className="mb-6"
+                    label={ar ? `الوحدة ${here.moduleNumber}` : `Module ${here.moduleNumber}`}
+                    title={mod.title[lang] || mod.title.en}
+                  />
                 )}
                 {concept.videoId && (
                   <LessonVideo
@@ -446,58 +394,6 @@ const ProgrammingLessonPage: React.FC = () => {
               </article>
             </div>
 
-            {/* ── Lesson completion strip (lessons only — challenges complete by passing tests) ── */}
-            {!isChallenge && (
-              <div className="lesson-actions flex-shrink-0 px-4 sm:px-6 py-3 border-t border-[#263248] bg-[#0e1626]">
-                {isDone ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2 text-sm font-semibold text-[#00a859]">
-                      <CheckCircle2 size={16} /> {lang === 'ar' ? 'مكتمل' : 'Completed'}
-                    </span>
-                    {nextStep && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => goTo(nextStep)}
-                        rightIcon={<ChevronRight size={14} className="rtl-flip" />}
-                      >
-                        {nextStep.module.id !== mod.id
-                          ? lang === 'ar'
-                            ? 'الوحدة التالية'
-                            : 'Next module'
-                          : lang === 'ar'
-                            ? 'الدرس التالي'
-                            : 'Next lesson'}
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    fullWidth
-                    onClick={() => void handleCompleteLesson()}
-                    isLoading={saving}
-                    leftIcon={<CheckCircle2 size={16} />}
-                  >
-                    {nextStep
-                      ? lang === 'ar'
-                        ? 'إكمال ومتابعة'
-                        : 'Complete & Continue'
-                      : lang === 'ar'
-                      ? 'وضع علامة مكتمل'
-                      : 'Mark Complete'}
-                  </Button>
-                )}
-              </div>
-            )}
-            {/* Waiting on the pace clock, or turned down: said for lessons and
-                challenges alike, since a challenge has no strip of its own. */}
-            {!isDone && (pendingAt || failure?.id === concept.id) && (
-              <div className="flex-shrink-0 px-4 sm:px-6 pb-3 bg-[#0e1626]">
-                <CompletionNotice readyAt={pendingAt} failure={failure?.id === concept.id ? failure.reason : null} />
-              </div>
-            )}
           </div>
 
           {/* Desktop: drag the boundary between reading and writing. Hidden while
@@ -543,7 +439,23 @@ const ProgrammingLessonPage: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
       </div>
+
+      <LessonBar
+        index={stepIdx}
+        total={steps.length}
+        done={isDone}
+        pendingAt={pendingAt}
+        failure={failure?.id === concept.id ? failure.reason : null}
+        saving={saving}
+        gate={isChallenge ? { kind: 'challenge', go: openEditor } : null}
+        ending={ending}
+        doneCount={steps.length - left.length}
+        onPrevious={goPrevious}
+        onNext={goNext}
+        onComplete={() => void handleCompleteLesson()}
+      />
     </div>
   );
 };

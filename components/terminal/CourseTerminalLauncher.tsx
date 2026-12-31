@@ -20,7 +20,8 @@ function loadDock(): { side: DockSide; width: number } {
  * "Terminal" open button + the in-flow dockable terminal panel. Self-contained,
  * so a host page only needs to render `<CourseTerminalLauncher user={firstName} />`
  * *inside its content flex row* — the open panel sits beside the lesson (pushing
- * it aside) rather than floating on top of it.
+ * it aside) rather than floating on top of it. That row has to be positioned:
+ * the button sits in its corner, clear of the bar under the lesson.
  */
 const CourseTerminalLauncher: React.FC<{ user: string }> = ({ user }) => {
   const { isArabic } = useLang();
@@ -53,7 +54,7 @@ const CourseTerminalLauncher: React.FC<{ user: string }> = ({ user }) => {
         onMouseLeave={() => setSpot((s) => ({ ...s, active: false }))}
         title="Open your practice terminal"
         aria-label="Open your practice terminal"
-        className={`fixed bottom-5 z-30 rounded-full p-px shadow-lg shadow-black/40 transition-all duration-300 ${isArabic ? 'left-5' : 'right-5'}`}
+        className={`absolute bottom-5 z-30 rounded-full p-px shadow-lg shadow-black/40 transition-all duration-300 ${isArabic ? 'left-5' : 'right-5'}`}
         style={{
           background: spot.active
             ? `radial-gradient(120px circle at ${spot.x}% ${spot.y}%, rgba(159,239,0,0.6), rgba(38,50,72,0.65) 70%)`

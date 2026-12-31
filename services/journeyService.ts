@@ -107,6 +107,10 @@ function moduleBySlug(slug: string): FundamentalModule | undefined {
   );
 }
 
+/** Whether a stored route is somewhere inside this module's lessons. */
+const isInModule = (mod: FundamentalModule, route?: string): boolean =>
+  !!route && (route === moduleLearnPath(mod) || route.startsWith(`${moduleLearnPath(mod)}/`));
+
 function moduleTarget(mod: FundamentalModule, title?: Localized): JourneyTarget {
   const done = Math.min(getOSModuleDoneCount(mod.slug), mod.totalLessons);
   return {
@@ -177,8 +181,9 @@ function resolveResume(): JourneyTarget | null {
     }
   }
 
-  // A module, from either hub: /modules/:slug/learn or /fundamentals/module/:slug/learn
-  const mod = matchRoute(last.route, /^\/(?:modules|fundamentals\/module)\/([^/]+)\/learn$/);
+  // A module, from either hub, on one of its lessons or (as older versions
+  // stored it) on none: /modules/:slug/learn or /fundamentals/module/:slug/learn
+  const mod = matchRoute(last.route, /^\/(?:modules|fundamentals\/module)\/([^/]+)\/learn(?:\/[^/]+)?$/);
   if (mod) {
     const found = moduleBySlug(mod[0]);
     if (found) return { ...moduleTarget(found, title.en || title.ar ? title : undefined), route: last.route };
@@ -270,7 +275,7 @@ function nextFundamentalsStop(except?: string): JourneyTarget | null {
 
   const mod = getMergedFundamentalModules()
     .filter((m) => m.category === 'operating-systems' && m.totalLessons > 0)
-    .find((m) => getOSModuleDoneCount(m.slug) < m.totalLessons && moduleLearnPath(m) !== except);
+    .find((m) => getOSModuleDoneCount(m.slug) < m.totalLessons && !isInModule(m, except));
   return mod ? moduleTarget(mod) : null;
 }
 
@@ -282,8 +287,7 @@ function moduleInProgress(exceptRoute?: string): JourneyTarget | null {
     .sort((a, b) => b.done / b.mod.totalLessons - a.done / a.mod.totalLessons);
 
   for (const { mod } of candidates) {
-    const target = moduleTarget(mod);
-    if (target.route !== exceptRoute) return target;
+    if (!isInModule(mod, exceptRoute)) return moduleTarget(mod);
   }
   return null;
 }

@@ -53,6 +53,10 @@ export type SidebarModule = {
   lectures: SidebarLecture[];
 };
 
+/** A group's name without a number of its own in front, which would repeat the
+ *  one printed above it. */
+export const groupName = (title: string): string => title.replace(/^Module \d+:\s*/, '');
+
 /** The word above each group, in both languages. */
 export type GroupNoun = { en: string; ar: string };
 
@@ -73,29 +77,29 @@ interface CourseViewerSidebarProps {
   collapsed?: boolean;
   /** Defaults to Chapter, which is what an OS module calls its groups. */
   groupNoun?: GroupNoun;
-  /** Heading for the drawer, matching whatever the button that opens it is
-   *  called on that page. Defaults to the OS module's own wording. */
-  title?: GroupNoun;
   /** A lesson that already carries a second pane, a simulation or an editor,
    *  has no room for a third column on a small laptop: those pin at 'lg' and
    *  keep the drawer until then. Defaults to 'md'. */
   pinAt?: PinAt;
 }
 
-/* Tailwind needs the finished class names, so both sets are written out. */
+/* Tailwind needs the finished class names, so both sets are written out. A
+   drawer lies over everything; pinned, it is part of the page, and what opens
+   from the lesson's top bar opens over it. */
 const PIN: Record<PinAt, { pinned: string; hide: string }> = {
   md: {
-    pinned: 'md:relative md:top-0 md:translate-x-0 md:w-80 md:flex-shrink-0',
+    pinned: 'md:relative md:z-10 md:top-0 md:translate-x-0 md:w-80 md:flex-shrink-0',
     hide: 'md:hidden',
   },
   lg: {
-    pinned: 'lg:relative lg:top-0 lg:translate-x-0 lg:w-80 lg:flex-shrink-0',
+    pinned: 'lg:relative lg:z-10 lg:top-0 lg:translate-x-0 lg:w-80 lg:flex-shrink-0',
     hide: 'lg:hidden',
   },
 };
 
 const DEFAULT_GROUP_NOUN: GroupNoun = { en: 'Chapter', ar: 'الفصل' };
-const DEFAULT_TITLE: GroupNoun = { en: 'Course contents', ar: 'محتويات الوحدة' };
+/** Heading for the drawer: the button that opens it says the same. */
+const TITLE: GroupNoun = { en: 'Course contents', ar: 'محتويات المنهج' };
 
 /** Where the rail is lit, and where it is still ahead of you. */
 const RAIL_DONE = '#00a859';
@@ -113,7 +117,6 @@ const CourseViewerSidebar: React.FC<CourseViewerSidebarProps> = ({
   onMobileClose,
   collapsed = false,
   groupNoun = DEFAULT_GROUP_NOUN,
-  title = DEFAULT_TITLE,
   pinAt = 'md',
 }) => {
   const { lang, isArabic } = useLang();
@@ -270,7 +273,7 @@ const CourseViewerSidebar: React.FC<CourseViewerSidebarProps> = ({
                       isActiveModule ? 'text-[#f3f6ff]' : 'text-[#d2d7e3]'
                     }`}
                   >
-                    {mod.title.replace(/^Module \d+:\s*/, '')}
+                    {groupName(mod.title)}
                   </h3>
                 </div>
               </button>
@@ -411,7 +414,7 @@ const CourseViewerSidebar: React.FC<CourseViewerSidebarProps> = ({
         inert={!pinned && !mobileOpen}
         role={!pinned && mobileOpen ? 'dialog' : undefined}
         aria-modal={!pinned && mobileOpen ? true : undefined}
-        aria-label={ar ? title.ar : title.en}
+        aria-label={ar ? TITLE.ar : TITLE.en}
         tabIndex={-1}
         className={`
           fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-0 start-0 z-50 w-full sm:w-80 bg-[#0f1520] border-e border-[#263248] pb-safe
@@ -424,7 +427,7 @@ const CourseViewerSidebar: React.FC<CourseViewerSidebarProps> = ({
         {/* Drawer header, for as long as this is a drawer */}
         <div className={`flex items-center justify-between px-4 py-3 border-b border-[#263248] ${pin.hide}`}>
           <h2 className="text-xs font-bold text-[#f3f6ff] uppercase tracking-widest">
-            {ar ? title.ar : title.en}
+            {ar ? TITLE.ar : TITLE.en}
           </h2>
           <button
             onClick={onMobileClose}

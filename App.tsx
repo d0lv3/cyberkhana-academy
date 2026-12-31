@@ -240,9 +240,11 @@ function AppRoutes() {
          * module's own page so the overview keeps the app shell around it.
          * Standalone (Modules-hub) modules use /modules/:slug; fundamentals
          * modules use /fundamentals/module/:slug. Both render the same pages,
-         * and the fundamentals path stays a working alias for old links. */}
+         * and the fundamentals path stays a working alias for old links.
+         * Every lesson has an address of its own; without one, the page opens
+         * the first lesson not finished yet. */}
         <Route
-          path="/modules/:slug/learn"
+          path="/modules/:slug/learn/:lessonId?"
           element={
             <AuthGate>
               <CatalogRoute has={inCopy.module}>
@@ -252,7 +254,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/fundamentals/module/:slug/learn"
+          path="/fundamentals/module/:slug/learn/:lessonId?"
           element={
             <AuthGate>
               <CatalogRoute has={inCopy.module}>

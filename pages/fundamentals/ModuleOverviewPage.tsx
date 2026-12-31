@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ArrowLeft,
   Layers,
   Clock,
   BookOpen,
@@ -21,6 +20,8 @@ import { creditsOf } from '../../services/creatorTypes';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
 import ProgressBar from '../../components/ui/ProgressBar';
 import ModuleActionButton from '../../components/fundamentals/ModuleActionButton';
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs';
+import { moduleProgress, moduleTrail } from '../../services/courseNav';
 import { useLang } from '../../contexts/LangContext';
 import { moduleLanguages, moduleText } from '../../services/contentLang';
 import ModuleLanguageBadge from '../../components/fundamentals/ModuleLanguageBadge';
@@ -36,7 +37,6 @@ import {
 } from '../../data/fundamentalsData';
 import {
   enrollInModule,
-  getOSModuleDoneCount,
   isModuleEnrolled,
 } from '../../services/progressService';
 import { readModulePreview } from '../../services/contentStore';
@@ -122,13 +122,17 @@ const ModuleOverviewPage: React.FC = () => {
   const ContentIcon = content.icon;
   const description = moduleText(mod, mod.description, lang);
 
-  const done = isPreview ? 0 : getOSModuleDoneCount(mod.slug);
-  const totalLessons = mod.totalLessons || 0;
+  /* Counted as the cards and the Continue strip count it: against the lessons
+     the module has now. */
+  const { count, total: totalLessons } = moduleProgress(mod);
+  const done = isPreview ? 0 : count;
   const pct = totalLessons > 0 ? Math.round((done / totalLessons) * 100) : 0;
   const started = done > 0;
   const complete = totalLessons > 0 && done >= totalLessons;
 
-  const enterModule = () => navigate(moduleLearnPath(mod));
+  /* A draft is read from the Studio's snapshot, under the preview's own
+     address: its real one leads nowhere until it is published. */
+  const enterModule = () => navigate(isPreview ? `/fundamentals/module/${slug}/learn` : moduleLearnPath(mod));
 
   const handleEnroll = () => {
     if (isPreview) return;
@@ -136,10 +140,6 @@ const ModuleOverviewPage: React.FC = () => {
     setEnrolled(true);
     enterModule();
   };
-
-  /* Where the module sits, so "back" goes where the student came from. */
-  const backTo = mod.category === 'general' ? '/modules' : `/fundamentals/${mod.category}`;
-  const backLabel = mod.category === 'general' ? t('sidebar.modules') : t('sidebar.fundamentals');
 
   const ctaLabel = complete
     ? ar
@@ -161,13 +161,7 @@ const ModuleOverviewPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <button
-        onClick={() => navigate(backTo)}
-        className="inline-flex select-none items-center gap-2 text-sm text-[#8592ad] transition-colors touch:min-h-tap hover:text-[#d2d7e3]"
-      >
-        <ArrowLeft size={16} className="rtl-flip" />
-        <span>{backLabel}</span>
-      </button>
+      <Breadcrumbs items={moduleTrail(mod, lang)} />
 
       {/* ── Hero ──
           Cover on one side, everything you decide with on the other. */}

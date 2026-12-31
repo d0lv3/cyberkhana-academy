@@ -144,7 +144,7 @@ full width, with no side panel and no Content/Simulation tabs on mobile.
 | Est. Minutes | ✅ (default 10) | Shown on the lesson card |
 | Tags | optional | Up to ~5 shown on the card |
 | Markdown Content | ✅ (English) | Bilingual, and the preview follows the language you are writing in. Arabic is optional and falls back to English, so English is the one you cannot skip. The reading pane takes the whole screen when the lesson has no simulation, and students can drag the divider or minimise the simulation when it has one |
-| Lesson Quiz | optional | **With** a quiz: students must score ≥ 70 % to complete the lesson. **Without**: they get a manual "Mark as complete" button |
+| Lesson Quiz | optional | **With** a quiz: students must score ≥ 70 % to complete the lesson. **Without**: they finish it with the "Complete and continue" button |
 
 ### Simulation tab (the builder)
 

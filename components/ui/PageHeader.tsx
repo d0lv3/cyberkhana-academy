@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { Breadcrumbs, type Crumb } from './Breadcrumbs';
 
 interface PageHeaderProps {
   title: string;
@@ -10,6 +11,8 @@ interface PageHeaderProps {
   iconColor?: string;
   /** Render a custom node instead of the icon chip (e.g. a language badge). */
   iconNode?: React.ReactNode;
+  /** The pages above this one, down to it. Takes the place of a back link. */
+  crumbs?: Crumb[];
   backTo?: string;
   backLabel?: string;
   badge?: string;
@@ -23,6 +26,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
   icon: Icon,
   iconColor = '#00a859',
   iconNode,
+  crumbs,
   backTo,
   backLabel,
   badge,
@@ -36,6 +40,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
     >
+      {crumbs && <Breadcrumbs items={crumbs} className="mb-3 sm:mb-4" />}
       {backTo && (
         <button
           onClick={() => navigate(backTo)}

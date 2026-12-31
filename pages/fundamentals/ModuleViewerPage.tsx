@@ -1,27 +1,9 @@
-import LessonLanguageSwitcher from '../../components/ui/LessonLanguageSwitcher';
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  PlayCircle,
-  BookOpen,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-  Clock,
-  Layers,
-  Video,
-  ClipboardCheck,
-  ChevronRight,
-  RotateCcw,
-  Award,
-  FileText,
-} from 'lucide-react';
+import { CheckCircle2, BookOpen, X, ClipboardCheck, ChevronRight, RotateCcw, Award } from 'lucide-react';
 import { getViewableModuleBySlug } from '../../data/modulesData';
-import { moduleLearnPath } from '../../data/fundamentalsData';
+import { moduleLessonPath, modulePath } from '../../data/fundamentalsData';
 import LessonMarkdown from '../../components/ui/LessonMarkdown';
 import LessonVideo from '../../components/ui/LessonVideo';
 import quizBank, {
@@ -34,17 +16,16 @@ import { linuxLecturesAr, linuxModuleTitlesAr } from '../../data/linuxCourseArab
 import { arabicLinuxQuizText } from '../../data/linuxQuizArabic';
 import ProgressBar from '../../components/ui/ProgressBar';
 import Button from '../../components/ui/EnhancedButton';
-import DifficultyBadge from '../../components/ui/DifficultyBadge';
-import CourseViewerSidebar, { SidebarModule } from '../../components/CourseViewerSidebar';
+import CourseViewerSidebar, { groupName, SidebarModule } from '../../components/CourseViewerSidebar';
 import { useLang } from '../../contexts/LangContext';
 import { useScrollToTop } from '../../hooks/useScrollToTop';
 import { useTocCollapsed } from '../../hooks/useTocCollapsed';
 import { useAuth } from '../../contexts/AuthContext';
 import CourseTerminalLauncher from '../../components/terminal/CourseTerminalLauncher';
 import LabView from '../../components/labs/LabView';
-import type { ModuleLab } from '../../services/labTypes';
+import { labFlags, type ModuleLab } from '../../services/labTypes';
 import { mdFor, toLocalizedMarkdown, type LocalizedMarkdown } from '../../services/creatorTypes';
-import { isFallback, moduleLanguages, pickText, withLabsChapterNamed } from '../../services/contentLang';
+import { isFallback, moduleLanguages, withLabsChapterNamed } from '../../services/contentLang';
 import { arabicOptionsInOrder, maskInLanguage, ownWording, type ArabicWording } from '../../services/quizLanguage';
 import { LanguageNotice, useLessonLanguages, withLessonLanguage } from '../../components/ui/LessonLanguage';
 import {
@@ -62,7 +43,14 @@ import {
   type FailReason,
   type QuizAnswer,
 } from '../../services/completionService';
-import CompletionNotice, { failureText } from '../../components/ui/CompletionNotice';
+import CompletionNotice from '../../components/ui/CompletionNotice';
+import LessonHeader from '../../components/lesson/LessonHeader';
+import LessonBar, { type GateKind } from '../../components/lesson/LessonBar';
+import LessonEnding from '../../components/lesson/LessonEnding';
+import LessonPlace from '../../components/lesson/LessonPlace';
+import { gateTarget, scrollToGate } from '../../components/lesson/gate';
+import { afterCourse, firstUnfinished, moduleTrail } from '../../services/courseNav';
+import { islandOf } from '../../data/fundamentalsIslands';
 import { requestFeedback } from '../../components/feedback/FeedbackHost';
 import { readModulePreview } from '../../services/contentStore';
 
@@ -134,8 +122,6 @@ type QuizState = {
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const questionCountAr = (count: number): string =>
   count === 1 ? 'سؤال واحد' : count === 2 ? 'سؤالان' : count <= 10 ? `${count} أسئلة` : `${count} سؤالًا`;
-const lessonCountAr = (count: number): string =>
-  count === 1 ? 'درس واحد' : count === 2 ? 'درسان' : count <= 10 ? `${count} دروس` : `${count} درسًا`;
 
 const emptyQuizState = (): QuizState => ({
   started: false,
@@ -172,7 +158,7 @@ const PILLAR_LABEL: Record<string, string> = {
 };
 
 const ModuleViewerPage: React.FC = () => {
-  const { slug } = useParams<{ slug: string }>();
+  const { slug, lessonId } = useParams<{ slug: string; lessonId?: string }>();
   const navigate = useNavigate();
   const { lang } = useLang();
   const ar = lang === 'ar';
@@ -228,29 +214,45 @@ const ModuleViewerPage: React.FC = () => {
   /* Why the last finish on a lecture did not go through, and which lecture. */
   const [saveFailure, setSaveFailure] = useState<{ id: string; reason: FailReason } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
-  /* Which stop you were on, remembered across a reload. Refreshing halfway
-     through a module used to drop you back at lesson one, which is the worst
-     possible place to land: the progress ticks were all still there, so it
-     read as lost work rather than a lost scroll position.
-     
-     The stored id is checked against the module as it stands now, because a
-     creator can delete or rename a section between visits; when it no longer
-     resolves the module simply opens at its first stop. Previews are excluded:
-     every draft shares the __preview__ slug, so one draft's position would be
-     restored into the next one. */
-  const lectureKey = `academy-lecture-${slug}`;
+  /* Which lesson is open is the address, so a reload, a shared link and the
+     dashboard all land on the same one. An address that names none, or names
+     one a creator has since taken out, opens the first lesson not finished
+     yet, and is rewritten to say so. A preview keeps its place in the page:
+     every draft shares the __preview__ slug, and none of them has a link. */
+  const lectureTitle = useCallback(
+    (l: Lecture): string =>
+      (ar && (l.titleAr?.trim() || (isBuiltinLinuxContent && linuxLecturesAr[l.id]?.title))) || l.title,
+    [ar, isBuiltinLinuxContent]
+  );
+  const [previewAt, setPreviewAt] = useState<string | null>(null);
+  const asked = isPreview ? previewAt : lessonId;
+  const named = allLectures.some((l) => l.lecture.id === asked) ? asked! : null;
+  const opensAt = useMemo(() => {
+    const lectures = allLectures.map((l) => l.lecture);
+    return (firstUnfinished(lectures, new Set(completedLectures)) ?? lectures[0])?.id ?? '';
+  }, [allLectures, completedLectures]);
+  const activeLectureId = named ?? opensAt;
 
-  const [activeLectureId, setActiveLectureId] = useState<string>(() => {
-    const first = allLectures[0]?.lecture.id || '';
-    if (isPreview) return first;
-    try {
-      const saved = localStorage.getItem(lectureKey);
-      if (saved && allLectures.some((l) => l.lecture.id === saved)) return saved;
-    } catch {
-      /* private mode, or storage disabled */
-    }
-    return first;
-  });
+  /* Past the last lesson. It belongs to that lesson, so opening any other one
+     closes it. */
+  const [endingAt, setEndingAt] = useState<string | null>(null);
+  const ending = endingAt !== null && endingAt === activeLectureId;
+
+  /* Moving through the course replaces the lesson in the history rather than
+     stacking on it, so the back button leaves the course wherever you stopped,
+     as it does on every other island. */
+  const openLecture = useCallback(
+    (id: string) => {
+      setEndingAt(null);
+      if (isPreview || !fundamentalModule) setPreviewAt(id);
+      else navigate(moduleLessonPath(fundamentalModule, id), { replace: true });
+    },
+    [isPreview, fundamentalModule, navigate]
+  );
+  useEffect(() => {
+    if (!named && opensAt) openLecture(opensAt);
+  }, [named, opensAt, openLecture]);
+
   const [tocMobileOpen, setTocMobileOpen] = useState(false);
   const [tocCollapsed, toggleToc] = useTocCollapsed();
   const [quizStates, setQuizStates] = useState<Record<string, QuizState>>({});
@@ -263,34 +265,29 @@ const ModuleViewerPage: React.FC = () => {
         title: (ar && (mod.titleAr?.trim() || (isBuiltinLinuxContent && linuxModuleTitlesAr[mod.id]))) || mod.title,
         lectures: mod.lectures.map((l) => ({
           id: l.id,
-          title: (ar && (l.titleAr?.trim() || (isBuiltinLinuxContent && linuxLecturesAr[l.id]?.title))) || l.title,
+          title: lectureTitle(l),
           hasQuiz: !!l.quiz || !!(l.quizQuestions && l.quizQuestions.length),
           kind: l.kind === 'lab' ? ('lab' as const) : ('lesson' as const),
         })),
       })) ?? [],
-    [course, ar, isBuiltinLinuxContent]
+    [course, ar, isBuiltinLinuxContent, lectureTitle]
   );
-
-  useEffect(() => {
-    if (!activeLectureId || isPreview) return;
-    try {
-      localStorage.setItem(lectureKey, activeLectureId);
-    } catch {
-      /* a full quota should not take the lesson down with it */
-    }
-  }, [activeLectureId, lectureKey, isPreview]);
 
   // Remember this as the learner's most recent activity (dashboard "Jump back in").
   useEffect(() => {
-    if (fundamentalModule && !isPreview) {
+    const lecture = allLectures.find((l) => l.lecture.id === named)?.lecture;
+    if (fundamentalModule && lecture && !isPreview) {
       recordActivity({
         kind: 'os',
-        route: moduleLearnPath(fundamentalModule),
-        title: fundamentalModule.title,
+        route: moduleLessonPath(fundamentalModule, lecture.id),
+        title: {
+          en: lecture.title,
+          ar: lecture.titleAr?.trim() || (isBuiltinLinuxContent && linuxLecturesAr[lecture.id]?.title) || lecture.title,
+        },
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fundamentalModule?.id]);
+  }, [fundamentalModule?.id, named]);
 
   /* When the lecture on screen goes to the server again, if it is waiting. */
   const activePendingAt = usePendingCompletion(
@@ -353,7 +350,7 @@ const ModuleViewerPage: React.FC = () => {
   };
 
   const handleSelectLecture = (lectureId: string) => {
-    setActiveLectureId(lectureId);
+    openLecture(lectureId);
     setTocMobileOpen(false);
   };
 
@@ -467,79 +464,62 @@ const ModuleViewerPage: React.FC = () => {
   const activeModule = activeLectureInfo?.module;
   const activeModuleTitle = (ar && (activeModule?.titleAr?.trim() || (isBuiltinLinuxContent && activeModule && linuxModuleTitlesAr[activeModule.id]))) || activeModule?.title;
 
-  const totalLectures = allLectures.length;
-  const completedCount = completedLectures.length;
-  const progressPct = totalLectures > 0 ? Math.round((completedCount / totalLectures) * 100) : 0;
+  /* ── The way through ── */
+  const lectureIdx = allLectures.findIndex((l) => l.lecture.id === activeLectureId);
+  const chapterIdx = course.modules.findIndex((m) => m.id === activeModule?.id);
+  const isLastLecture = lectureIdx === allLectures.length - 1;
+  const goNext = () => {
+    if (isLastLecture) setEndingAt(activeLectureId);
+    else openLecture(allLectures[lectureIdx + 1].lecture.id);
+  };
+  const goPrevious = () => {
+    if (ending) setEndingAt(null);
+    else if (lectureIdx > 0) openLecture(allLectures[lectureIdx - 1].lecture.id);
+  };
+  const left = allLectures
+    .map((l) => l.lecture)
+    .filter((l) => !isCompleted(l.id) && !pendingLectures.includes(l.id));
 
-  const goToNext = () => {
-    const idx = allLectures.findIndex((l) => l.lecture.id === activeLectureId);
-    if (idx < allLectures.length - 1) setActiveLectureId(allLectures[idx + 1].lecture.id);
+  /* What this lesson has to have passed before it counts, and how the bar
+     gets the learner to it. A lab with no flags has nothing to pass. */
+  const gated: GateKind | null = !activeLecture
+    ? null
+    : activeLecture.kind === 'lab' && activeLecture.lab
+      ? labFlags(activeLecture.lab).length > 0 ? 'lab' : null
+      : getQuestions(activeLecture).length > 0 ? 'quiz' : null;
+  const goToGate = () => {
+    if (activeLecture && gated === 'quiz') {
+      const qs = getQuizState(activeLecture.id);
+      if (!qs.started && !qs.completed) startQuiz(activeLecture.id, getQuestions(activeLecture));
+    }
+    scrollToGate();
   };
 
-  const isLastLecture = allLectures.findIndex((l) => l.lecture.id === activeLectureId) === allLectures.length - 1;
+  const courseRoute = isPreview ? `/fundamentals/module/${slug}` : modulePath(fundamentalModule);
+  const trail = [
+    ...moduleTrail(fundamentalModule, lang, courseRoute),
+    { label: activeLecture ? lectureTitle(activeLecture) : '' },
+  ];
+  const island = islandOf(fundamentalModule.category);
 
   return (
     <div className="lesson-shell fixed inset-0 z-40 flex flex-col bg-[#0d1117] text-[#d2d7e3]">
 
-      {/* ── HEADER ── */}
-      <header className="flex-shrink-0 h-14 border-b border-[#263248] bg-[#121a2a] px-3 md:px-6 flex items-center justify-between gap-2 z-20">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <button aria-label={lang === 'ar' ? 'رجوع' : 'Back'} onClick={() => navigate(-1)} className="text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors inline-flex items-center justify-center touch:min-h-tap touch:min-w-tap -ms-2">
-            <ArrowLeft className="w-5 h-5 rtl-flip" />
-          </button>
-          <button aria-label={lang === 'ar' ? 'محتويات المنهج' : 'Course contents'} className="md:hidden inline-flex min-h-tap min-w-tap shrink-0 items-center justify-center text-[#9aa5bf] hover:text-[#f3f6ff]" onClick={() => setTocMobileOpen(true)}>
-            <Menu className="w-5 h-5" />
-          </button>
-          <button
-            className="hidden md:inline-flex text-[#9aa5bf] hover:text-[#f3f6ff] transition-colors"
-            onClick={toggleToc}
-            title={tocCollapsed ? (ar ? 'إظهار أقسام الدورة' : 'Show course sections') : (ar ? 'إخفاء أقسام الدورة' : 'Hide course sections')}
-            aria-label={tocCollapsed ? (ar ? 'إظهار أقسام الدورة' : 'Show course sections') : (ar ? 'إخفاء أقسام الدورة' : 'Hide course sections')}
-            aria-pressed={!tocCollapsed}
-          >
-            {tocCollapsed ? <PanelLeftOpen className="w-5 h-5 rtl-flip" /> : <PanelLeftClose className="w-5 h-5 rtl-flip" />}
-          </button>
-          <div className="hidden md:flex items-center gap-2.5">
-            <h1 className="text-sm font-bold text-[#f3f6ff] truncate max-w-[260px]">
-              {pickText(fundamentalModule.title, lang)}
-            </h1>
-            {isPreview && (
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#9fef00]/15 text-[#9fef00] border border-[#9fef00]/30">
-                {ar ? 'معاينة' : 'Preview'}
-              </span>
-            )}
-          </div>
-          <div className="hidden lg:flex items-center gap-2" dir="ltr">
-            <DifficultyBadge difficulty={fundamentalModule.difficulty} />
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-              {fundamentalModule.contentType === 'text' ? (
-                <><FileText size={10} /> {ar ? 'نصي' : 'Text'}</>
-              ) : fundamentalModule.contentType === 'mixed' ? (
-                <><Layers size={10} /> {ar ? 'مختلط' : 'Mixed'}</>
-              ) : (
-                <><Video size={10} /> {ar ? 'فيديو' : 'Video'}</>
-              )}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-              <Clock size={10} /> {fundamentalModule.estimatedHours} {ar ? 'ساعات' : 'h'}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[#1a2332] border border-[#263248] text-[#9aa5bf]">
-              <Layers size={10} /> {ar ? lessonCountAr(fundamentalModule.totalLessons) : `${fundamentalModule.totalLessons} lessons`}
-            </span>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3" dir="ltr">
-          <LessonLanguageSwitcher />
-          <div className="hidden sm:block text-right">
-            <p className="text-[10px] text-[#8592ad] font-semibold uppercase tracking-wider">{ar ? 'التقدّم' : 'Progress'}</p>
-            <p className="text-sm font-bold text-[#f3f6ff]">{completedCount}<span className="text-[#8592ad]">/{totalLectures}</span></p>
-          </div>
-          <div className="hidden sm:block w-20 sm:w-28"><ProgressBar value={progressPct} color="neon" size="sm" /></div>
-        </div>
-      </header>
+      <LessonHeader
+        trail={trail}
+        onOpenContents={() => setTocMobileOpen(true)}
+        contentsHidden={tocCollapsed}
+        onToggleContents={toggleToc}
+      >
+        {isPreview && (
+          <span className="rounded border border-[#9fef00]/30 bg-[#9fef00]/15 px-2 py-0.5 text-[10px] font-bold text-[#9fef00]">
+            {ar ? 'معاينة' : 'Preview'}
+          </span>
+        )}
+      </LessonHeader>
 
       {/* ── BODY ── */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
 
         {/* ── SIDEBAR TOC (reusable component) ── */}
         <CourseViewerSidebar
@@ -554,6 +534,20 @@ const ModuleViewerPage: React.FC = () => {
         />
 
         {/* ── MAIN CONTENT ── */}
+        {ending ? (
+          <LessonEnding
+            course={{ title: trail[trail.length - 2].label, route: courseRoute }}
+            left={left.map((l) => ({ id: l.id, title: lectureTitle(l) }))}
+            next={
+              isPreview
+                ? null
+                : island
+                  ? afterCourse(island.key, fundamentalModule.slug)
+                  : { title: { en: 'Modules', ar: 'الوحدات' }, route: '/modules' }
+            }
+            onOpen={openLecture}
+          />
+        ) : (
         <main ref={bodyRef} className="min-w-0 flex-1 overflow-y-auto custom-scrollbar bg-[#0d1117]">
           {activeLecture && activeModule ? (
             <motion.div
@@ -561,7 +555,9 @@ const ModuleViewerPage: React.FC = () => {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2 }}
-              className="max-w-5xl mx-auto p-4 md:p-8 space-y-6"
+              /* Room under the last thing to press for the terminal button,
+                 which sits in the corner over it. */
+              className={`mx-auto max-w-5xl space-y-6 p-4 md:p-8 ${isLinuxCourse ? 'pb-24 md:pb-24' : ''}`}
             >
               {/* The page stays in the reader's language around a module that
                   is not written in it, and says why the lessons are not. */}
@@ -582,9 +578,7 @@ const ModuleViewerPage: React.FC = () => {
                       labs would just repeat the badge below it, so it is left
                       out rather than said twice. */}
                   {activeModule.lectures.some((l) => l.kind !== 'lab') && (
-                    <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#f3a43a]">
-                      {activeModuleTitle}
-                    </p>
+                    <LessonPlace label={ar ? `الفصل ${chapterIdx + 1}` : `Chapter ${chapterIdx + 1}`} title={groupName(activeModuleTitle ?? '')} />
                   )}
                   <LabView
                     lab={activeLecture.lab}
@@ -592,29 +586,17 @@ const ModuleViewerPage: React.FC = () => {
                     moduleSlug={isPreview ? undefined : slug}
                     preview={isPreview}
                     isComplete={isCompleted(activeLecture.id)}
-                    onComplete={() => void markComplete(activeLecture.id)}
-                    pendingAt={activePendingAt}
-                    failure={saveFailure?.id === activeLecture.id ? saveFailure.reason : null}
                   />
-                  {!isLastLecture && (
-                    <div className="pt-2">
-                      <Button
-                        variant="secondary"
-                        onClick={goToNext}
-                        leftIcon={<PlayCircle size={16} />}
-                      >
-                        {ar ? 'الدرس التالي' : 'Next Lesson'}
-                      </Button>
-                    </div>
-                  )}
                 </>
               ) : (
               <>
               {/* Lesson header */}
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#00a859] mb-1.5">
-                  {activeModuleTitle}
-                </p>
+                <LessonPlace
+                  className="mb-1.5"
+                  label={ar ? `الفصل ${chapterIdx + 1}` : `Chapter ${chapterIdx + 1}`}
+                  title={groupName(activeModuleTitle ?? '')}
+                />
                 <h2 className="text-2xl md:text-3xl font-bold text-[#f3f6ff] mb-1">
                   {(ar && activeLecture.titleAr?.trim()) || arabicLecture?.title || activeLecture.title}
                 </h2>
@@ -664,46 +646,7 @@ const ModuleViewerPage: React.FC = () => {
               {/* ── QUIZ SECTION ── */}
               {(() => {
                 const baseQuestions = getQuestions(activeLecture);
-                if (baseQuestions.length === 0) {
-                  // No quiz: just mark complete / next
-                  const done = isCompleted(activeLecture.id);
-                  const isSaving = saving === activeLecture.id;
-                  return (
-                    <div className="space-y-3 pt-4 border-t border-[#263248]">
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                      {done ? (
-                        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0f1f15] border border-[#00a859]/20 text-[#00a859]">
-                          <CheckCircle2 size={16} /><span className="text-sm font-medium">{ar ? 'مكتمل' : 'Completed'}</span>
-                        </div>
-                      ) : activePendingAt ? null : (
-                        <Button onClick={() => void markComplete(activeLecture.id)} isLoading={isSaving} leftIcon={<CheckCircle2 size={16} />}>{ar ? 'تحديد الدرس كمكتمل' : 'Mark as Complete'}</Button>
-                      )}
-                      {!isLastLecture && (
-                        <Button
-                          variant="secondary"
-                          disabled={isSaving}
-                          onClick={async () => {
-                            /* Recorded, or waiting on the pace clock, which
-                               sends it by itself: either way, on to the next.
-                               Turned down, and the reason stays in view here. */
-                            if (!done && !activePendingAt && !(await markComplete(activeLecture.id))) return;
-                            goToNext();
-                          }}
-                          leftIcon={<PlayCircle size={16} />}
-                        >
-                          {ar ? 'الدرس التالي' : 'Next Lesson'}
-                        </Button>
-                      )}
-                    </div>
-                    {!done && (
-                      <CompletionNotice
-                        readyAt={activePendingAt}
-                        failure={saveFailure?.id === activeLecture.id ? saveFailure.reason : null}
-                      />
-                    )}
-                    </div>
-                  );
-                }
+                if (baseQuestions.length === 0) return null;
 
                 const qs = getQuizState(activeLecture.id);
                 const questions: (StudentQuizQuestion & ArabicWording)[] = qs.questions.length ? qs.questions : baseQuestions;
@@ -715,7 +658,7 @@ const ModuleViewerPage: React.FC = () => {
                   : undefined;
 
                 return (
-                  <div className="rounded-xl border border-[#263248] bg-[#121a2a] overflow-hidden">
+                  <div {...gateTarget} className="rounded-xl border border-[#263248] bg-[#121a2a] overflow-hidden">
                     {/* Quiz header */}
                     <div className="px-6 py-4 border-b border-[#263248] flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -930,13 +873,6 @@ const ModuleViewerPage: React.FC = () => {
                                   )}
                                 </div>
 
-                                {passed && !isCompleted(activeLecture.id) && (
-                                  <CompletionNotice
-                                    readyAt={activePendingAt}
-                                    failure={saveFailure?.id === activeLecture.id ? saveFailure.reason : null}
-                                  />
-                                )}
-
                                 {/* Results breakdown */}
                                 <div className="space-y-2" dir={ar ? 'rtl' : 'ltr'}>
                                   {questions.map((q, idx) => {
@@ -975,11 +911,6 @@ const ModuleViewerPage: React.FC = () => {
                                       {ar ? 'حاول الحفظ مجددًا' : 'Try saving again'}
                                     </Button>
                                   )}
-                                  {!isLastLecture && (
-                                    <Button onClick={goToNext} leftIcon={<PlayCircle size={15} />} fullWidth>
-                                      {ar ? 'الدرس التالي' : 'Next Lesson'}
-                                    </Button>
-                                  )}
                                 </div>
                               </>
                             );
@@ -991,18 +922,34 @@ const ModuleViewerPage: React.FC = () => {
                 );
               })()}
 
-              {/* Mark complete (for quiz lessons, shown below quiz when already done) */}
-              {getQuestions(activeLecture).length > 0 && !isCompleted(activeLecture.id) && !getQuizState(activeLecture.id).started && !getQuizState(activeLecture.id).completed && null}
               </>
               )}
 
             </motion.div>
           ) : null}
         </main>
+        )}
 
         {/* Practice terminal — an in-flow panel that docks beside the lesson. */}
         {isLinuxCourse && <CourseTerminalLauncher user={firstName} />}
       </div>
+
+      {activeLecture && (
+        <LessonBar
+          index={lectureIdx}
+          total={allLectures.length}
+          done={isCompleted(activeLecture.id)}
+          pendingAt={activePendingAt}
+          failure={saveFailure?.id === activeLecture.id ? saveFailure.reason : null}
+          saving={saving === activeLecture.id}
+          gate={gated ? { kind: gated, go: goToGate } : null}
+          ending={ending}
+          doneCount={allLectures.length - left.length}
+          onPrevious={goPrevious}
+          onNext={goNext}
+          onComplete={() => void markComplete(activeLecture.id).then((ok) => ok && goNext())}
+        />
+      )}
     </div>
   );
 };

@@ -1,4 +1,6 @@
 /** Arabic copy for the built-in Linux course. IDs stay aligned with linuxCourseData. */
+import { linuxTitlesAr } from './linuxTitlesArabic';
+
 export const linuxModuleTitlesAr: Record<string, string> = {
   m1: 'مقدمة وإعداد البيئة',
   m2: 'طرفية لينكس',
@@ -15,7 +17,7 @@ export type ArabicLinuxLecture = { title: string; subtitle: string; notes: strin
 
 export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
   '1.1': {
-    title: 'مقدمة', subtitle: 'من أنت؟ وأهداف الدورة',
+    title: linuxTitlesAr['1.1'], subtitle: 'من أنت؟ وأهداف الدورة',
     notes: [
       'نظرة عامة على الدورة وما ستتعلمه بنهايتها',
       'المتطلبات السابقة: معرفة أساسية بالحاسوب ورغبة في الاستكشاف',
@@ -23,7 +25,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '1.2': {
-    title: 'تاريخ لينكس', subtitle: 'يونكس ومشروع GNU ونواة لينكس',
+    title: linuxTitlesAr['1.2'], subtitle: 'يونكس ومشروع GNU ونواة لينكس',
     notes: [
       'طُوّر يونكس عام 1969 في مختبرات بيل التابعة لشركة AT&T',
       'أطلق ريتشارد ستالمان مشروع GNU عام 1983 ضمن حركة البرمجيات الحرة',
@@ -32,7 +34,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '1.3': {
-    title: 'ما لينكس؟ ولماذا نستخدمه؟', subtitle: 'تعريف لينكس وأهميته',
+    title: linuxTitlesAr['1.3'], subtitle: 'تعريف لينكس وأهميته',
     notes: [
       'لينكس مفتوح المصدر، ويمكن استخدامه وتعديله وتوزيعه بحرية',
       'يهيمن لينكس على الخوادم؛ يعمل أكثر من 90% من الإنترنت عليه',
@@ -41,7 +43,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '1.4': {
-    title: 'توزيعات لينكس', subtitle: 'أوبونتو وكالي وCentOS وفيدورا: متى تختار كلًا منها؟',
+    title: linuxTitlesAr['1.4'], subtitle: 'أوبونتو وكالي وCentOS وفيدورا: متى تختار كلًا منها؟',
     notes: [
       'أوبونتو مناسب للمبتدئين والتعلم والتطوير',
       'كالي لينكس مخصص لاختبار الاختراق والقرصنة الأخلاقية',
@@ -51,7 +53,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '1.5': {
-    title: 'تثبيت لينكس', subtitle: 'عرض عملي لـ VMware وWSL',
+    title: linuxTitlesAr['1.5'], subtitle: 'عرض عملي لـ VMware وWSL',
     notes: [
       'شغّل لينكس داخل آلة افتراضية باستخدام VMware أو VirtualBox، وهو خيار مناسب للمبتدئين',
       'يتيح WSL تشغيل بيئة لينكس على ويندوز',
@@ -60,7 +62,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '2.1': {
-    title: 'النظام والطرفية والصدفة', subtitle: 'bash وzsh وecho وwhoami وCLI وGUI',
+    title: linuxTitlesAr['2.1'], subtitle: 'bash وzsh وecho وwhoami وCLI وGUI',
     notes: [
       'CLI واجهة سطر الأوامر، وGUI واجهة المستخدم الرسومية',
       'الصدفة (shell) برنامج يفسر الأوامر التي تكتبها',
@@ -70,7 +72,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '2.2': {
-    title: 'نظام الملفات والتنقل فيه', subtitle: 'المجلدات /etc و/home و/var، والأوامر pwd وls وcd',
+    title: linuxTitlesAr['2.2'], subtitle: 'المجلدات /etc و/home و/var، والأوامر pwd وls وcd',
     notes: [
       'يبدأ نظام ملفات لينكس من المجلد الجذر `/`',
       'يحتوي `/home` على المجلدات الشخصية للمستخدمين',
@@ -81,7 +83,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '2.3': {
-    title: 'إنشاء الملفات وإدارتها', subtitle: 'touch وmkdir وcp وmv وrm وcat وtree وman',
+    title: linuxTitlesAr['2.3'], subtitle: 'touch وmkdir وcp وmv وrm وcat وtree وman',
     notes: [
       'ينشئ `touch` ملفًا فارغًا، وينشئ `mkdir` مجلدًا',
       'ينسخ `cp` الملفات، وينقلها `mv` أو يعيد تسميتها',
@@ -91,7 +93,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '2.4': {
-    title: 'أوامر أخرى مفيدة', subtitle: 'الإكمال التلقائي وnano والأنابيب وgrep وإعادة التوجيه وfind',
+    title: linuxTitlesAr['2.4'], subtitle: 'الإكمال التلقائي وnano والأنابيب وgrep وإعادة التوجيه وfind',
     notes: [
       'يكمل مفتاح Tab أسماء الأوامر والملفات تلقائيًا',
       '`nano` محرر نصوص بسيط داخل الطرفية',
@@ -102,7 +104,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '3.1': {
-    title: 'إدارة المستخدمين والمجموعات', subtitle: 'adduser وuseradd وusermod وuserdel وgroups وpasswd وid',
+    title: linuxTitlesAr['3.1'], subtitle: 'adduser وuseradd وusermod وuserdel وgroups وpasswd وid',
     notes: [
       'ينشئ `adduser` مستخدمًا جديدًا تفاعليًا، ويُفضَّل استخدامه في Debian وUbuntu',
       '`useradd` أمر منخفض المستوى لإنشاء المستخدمين',
@@ -113,7 +115,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '3.2': {
-    title: 'الصلاحيات والملكية', subtitle: 'شرح chmod وchown وls -l',
+    title: linuxTitlesAr['3.2'], subtitle: 'شرح chmod وchown وls -l',
     notes: [
       'لكل ملف صلاحيات تخص المالك والمجموعة والآخرين',
       'يعرض `ls -l` الصلاحيات بصيغة مثل `-rwxr-xr--` للقراءة والكتابة والتنفيذ',
@@ -123,7 +125,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '3.3': {
-    title: 'شرح sudo والمستخدم الجذر', subtitle: 'صلاحيات الجذر واستخدام sudo',
+    title: linuxTitlesAr['3.3'], subtitle: 'صلاحيات الجذر واستخدام sudo',
     notes: [
       'المستخدم `root` هو المستخدم الأعلى صلاحية، ومعرّفه UID 0',
       'يشغّل `sudo` أمرًا واحدًا بصلاحيات الجذر أو مستخدم آخر مخوّل',
@@ -133,7 +135,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '4.1': {
-    title: 'استخدام مدير الحزم APT', subtitle: 'apt update وupgrade وinstall وremove',
+    title: linuxTitlesAr['4.1'], subtitle: 'apt update وupgrade وinstall وremove',
     notes: [
       'يحدّث `apt update` فهرس الحزم، ولا يثبت أي حزمة',
       'يرقّي `apt upgrade` الحزم المثبتة إلى الإصدارات المتاحة الأحدث',
@@ -144,7 +146,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '4.2': {
-    title: 'التثبيت من مصادر خارجية', subtitle: 'شرح dpkg',
+    title: linuxTitlesAr['4.2'], subtitle: 'شرح dpkg',
     notes: [
       'يثبت `dpkg -i package.deb` ملف `.deb` يدويًا',
       'يسرد `dpkg -l` الحزم المثبتة',
@@ -153,7 +155,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '5.1': {
-    title: 'عناوين IP وواجهات الشبكة', subtitle: 'IPv4 وIPv6 والواجهات وip a وifconfig وloopback وping',
+    title: linuxTitlesAr['5.1'], subtitle: 'IPv4 وIPv6 والواجهات وip a وifconfig وloopback وping',
     notes: [
       'طول عنوان IPv4 هو 32 بت، وطول عنوان IPv6 هو 128 بت',
       'يعرض `ip a` أو `ifconfig` واجهات الشبكة وعناوينها',
@@ -163,7 +165,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '5.2': {
-    title: 'اختبارات الاتصال الأساسية', subtitle: 'نظام أسماء النطاقات DNS والأمر dig',
+    title: linuxTitlesAr['5.2'], subtitle: 'نظام أسماء النطاقات DNS والأمر dig',
     notes: [
       'يحوّل DNS أسماء النطاقات إلى عناوين IP',
       'يستعلم `dig` من خوادم DNS عن تفاصيل السجلات',
@@ -173,7 +175,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '5.3': {
-    title: 'فحص المنافذ والخدمات', subtitle: 'البروتوكولات والمنافذ وlsof وأساسيات nmap',
+    title: linuxTitlesAr['5.3'], subtitle: 'البروتوكولات والمنافذ وlsof وأساسيات nmap',
     notes: [
       'المنافذ نقاط اتصال مرقمة من 0 إلى 65535 لخدمات الشبكة',
       'من المنافذ المعروفة: 22 لـ SSH و80 لـ HTTP و443 لـ HTTPS و21 لـ FTP',
@@ -183,7 +185,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '6.1': {
-    title: 'أساسيات برمجة الصدفة', subtitle: 'كتابة ملفات .sh والمتغيرات والشروط والحلقات',
+    title: linuxTitlesAr['6.1'], subtitle: 'كتابة ملفات .sh والمتغيرات والشروط والحلقات',
     notes: [
       'تبدأ نصوص Bash البرمجية بالسطر `#!/bin/bash` المسمى shebang',
       'عرّف المتغير بـ `NAME="value"` واستخدمه عبر `$NAME`',
@@ -194,7 +196,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '6.2': {
-    title: 'المهام المجدولة', subtitle: 'cron وcrontab وأتمتة الفحص والنسخ الاحتياطي',
+    title: linuxTitlesAr['6.2'], subtitle: 'cron وcrontab وأتمتة الفحص والنسخ الاحتياطي',
     notes: [
       'Cron خدمة لجدولة المهام بحسب الوقت',
       'يحرر `crontab -e` مهامك المجدولة',
@@ -205,7 +207,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '7.1': {
-    title: 'إدارة العمليات', subtitle: 'ps وtop وkill وjobs',
+    title: linuxTitlesAr['7.1'], subtitle: 'ps وtop وkill وjobs',
     notes: [
       'يعرض `ps aux` جميع العمليات الجارية وتفاصيلها',
       'يعرض `top` نشاط العمليات لحظيًا، بما فيه استخدام المعالج والذاكرة',
@@ -216,7 +218,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '7.2': {
-    title: 'أدوات مراقبة النظام', subtitle: 'htop وwatch وuptime ومتوسط الحمل',
+    title: linuxTitlesAr['7.2'], subtitle: 'htop وwatch وuptime ومتوسط الحمل',
     notes: [
       '`htop` نسخة تفاعلية من `top` تدعم الألوان والفأرة',
       'يعرض `uptime` مدة تشغيل النظام',
@@ -226,7 +228,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '8.1': {
-    title: 'خدمات لينكس', subtitle: 'systemd وsystemctl وإدارة الخدمات',
+    title: linuxTitlesAr['8.1'], subtitle: 'systemd وsystemctl وإدارة الخدمات',
     notes: [
       '`systemd` نظام بدء التشغيل الذي يدير الخدمات في كثير من توزيعات لينكس الحديثة',
       'تتحكم أوامر `systemctl start/stop/restart <service>` في الخدمات',
@@ -236,7 +238,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '8.2': {
-    title: 'نظرة عامة على سجلات لينكس', subtitle: 'journalctl و/var/log/auth.log وdmesg',
+    title: linuxTitlesAr['8.2'], subtitle: 'journalctl و/var/log/auth.log وdmesg',
     notes: [
       'تُحفظ كثير من السجلات في المجلد `/var/log/`',
       'يسجل `/var/log/auth.log` محاولات المصادقة، ومنها تسجيل الدخول وsudo وSSH',
@@ -247,7 +249,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '8.3': {
-    title: 'مشكلات شائعة وحلولها', subtitle: 'تعطل sudo أو التنفيذ وأخطاء الإعداد',
+    title: linuxTitlesAr['8.3'], subtitle: 'تعطل sudo أو التنفيذ وأخطاء الإعداد',
     notes: [
       'عند ظهور "Permission denied"، افحص صلاحيات الملف بالأمر `ls -l`',
       'عند ظهور "Command not found"، تأكد من تثبيت الحزمة وصحة متغير PATH',
@@ -257,7 +259,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '9.1': {
-    title: 'استخدام لينكس في مختبرات اختبار الاختراق', subtitle: 'كالي وnetcat وscp وssh وcurl',
+    title: linuxTitlesAr['9.1'], subtitle: 'كالي وnetcat وscp وssh وcurl',
     notes: [
       'يتصل `ssh user@host` بجهاز بعيد اتصالًا آمنًا',
       'ينسخ `scp` الملفات بين الأجهزة بأمان عبر SSH',
@@ -267,7 +269,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '9.2': {
-    title: 'شرح أنواع الصدفات', subtitle: 'الصدفة العكسية والصدفة المرتبطة بمنفذ',
+    title: linuxTitlesAr['9.2'], subtitle: 'الصدفة العكسية والصدفة المرتبطة بمنفذ',
     notes: [
       'في صدفة bind، يستمع الجهاز الهدف على منفذ ويتصل به المختبِر',
       'في الصدفة العكسية، يستمع المختبِر ويتصل به الجهاز الهدف',
@@ -277,7 +279,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '9.3': {
-    title: 'التحدي الختامي للينكس والأمن السيبراني', subtitle: 'تحدٍّ عملي',
+    title: linuxTitlesAr['9.3'], subtitle: 'تحدٍّ عملي',
     notes: [
       'يجمع هذا التحدي العملي المهارات التي تعلمتها خلال الدورة',
       'تدرّب على الاستطلاع وتحليل الملفات وتصعيد الصلاحيات',
@@ -286,7 +288,7 @@ export const linuxLecturesAr: Record<string, ArabicLinuxLecture> = {
     ],
   },
   '9.4': {
-    title: 'الخاتمة: ماذا تتعلم بعد ذلك؟', subtitle: 'مختبرات موجّهة وHack The Box وeJPT وتصعيد الصلاحيات',
+    title: linuxTitlesAr['9.4'], subtitle: 'مختبرات موجّهة وHack The Box وeJPT وتصعيد الصلاحيات',
     notes: [
       'ابدأ بغرف تدريب موجّهة ومختبرات منظمة تناسب المبتدئين',
       'توفر Hack The Box تحديات أكثر تقدمًا تحاكي مواقف واقعية',

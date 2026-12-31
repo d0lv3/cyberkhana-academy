@@ -8,7 +8,10 @@ import { useLang } from '../../contexts/LangContext';
 import { MODULE_DOMAIN_META, moduleDomain, coverImageSrc, modulePath, type FundamentalModule } from '../../data/fundamentalsData';
 import { creditsOf } from '../../services/creatorTypes';
 import { moduleText } from '../../services/contentLang';
+import { moduleProgress } from '../../services/courseNav';
+import { useProgressTick } from '../../hooks/useCourseProgress';
 import ModuleLanguageBadge from './ModuleLanguageBadge';
+import CardProgress, { DoneMark } from './CardProgress';
 
 const contentTypeIcons = {
   video: Video,
@@ -38,6 +41,9 @@ const ModuleCard: React.FC<ModuleCardProps> = ({ module: mod }) => {
   const ContentIcon = contentTypeIcons[mod.contentType];
   const domain = MODULE_DOMAIN_META[moduleDomain(mod)];
 
+  useProgressTick();
+  const { count, total } = moduleProgress(mod);
+
   const open = () => navigate(modulePath(mod));
 
   return (
@@ -65,17 +71,21 @@ const ModuleCard: React.FC<ModuleCardProps> = ({ module: mod }) => {
       <div className="absolute inset-0 bg-gradient-to-t from-[#080c14] via-[#080c14]/55 to-transparent" />
       <div className="absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-[#080c14]/70 to-transparent" />
 
-      {/* Top: category (domain) tag + content-type badge */}
+      {/* Top: category (domain) tag + content-type badge, or the tick once it is finished */}
       <div className="absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-1.5 p-2.5 sm:p-3 min-w-0">
         <span
           className={`inline-flex max-w-full items-center truncate rounded-md border px-2 py-0.5 text-[11px] sm:text-xs font-semibold backdrop-blur-sm ${domain.badgeCls}`}
         >
           {domain.label[lang]}
         </span>
-        <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-white/10 bg-black/45 px-2 py-0.5 text-[11px] sm:text-xs font-semibold text-[#e5e9f0] backdrop-blur-sm">
-          <ContentIcon size={12} />
-          {contentTypeLabels[mod.contentType][lang]}
-        </span>
+        {count > 0 && count >= total ? (
+          <DoneMark />
+        ) : (
+          <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-white/10 bg-black/45 px-2 py-0.5 text-[11px] sm:text-xs font-semibold text-[#e5e9f0] backdrop-blur-sm">
+            <ContentIcon size={12} />
+            {contentTypeLabels[mod.contentType][lang]}
+          </span>
+        )}
       </div>
 
       {/* Bottom: title + difficulty + compact stats */}
@@ -99,6 +109,7 @@ const ModuleCard: React.FC<ModuleCardProps> = ({ module: mod }) => {
           lang={lang}
           className="mt-2 max-w-full text-[11px] font-medium text-[#aab3c7]"
         />
+        <CardProgress count={count} total={total} />
       </div>
     </ImageCard>
   );

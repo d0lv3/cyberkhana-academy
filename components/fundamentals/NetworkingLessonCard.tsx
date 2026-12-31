@@ -1,10 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import ImageCard from '../ui/ImageCard';
-import { Clock, Activity, Check } from 'lucide-react';
+import { Clock, Activity } from 'lucide-react';
 import CardArt from './CardArt';
 import { coverImageSrc } from '../../data/fundamentalsData';
 import { AuthorCredits } from '../ui/AuthorChip';
+import { DoneMark } from './CardProgress';
 import { useLang } from '../../contexts/LangContext';
 import { simulationStepCount, type NetworkingLesson } from '../network-sim/types';
 import { creditsOf } from '../../services/creatorTypes';
@@ -70,13 +71,7 @@ const NetworkingLessonCard: React.FC<NetworkingLessonCardProps> = ({
           {steps > 0 ? (lang === 'ar' ? 'تفاعلي' : 'Interactive') : lang === 'ar' ? 'درس' : 'Lesson'}
         </span>
         {done ? (
-          <span
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#00a859] text-[#0d1117]"
-            title={lang === 'ar' ? 'مكتمل' : 'Completed'}
-            aria-label={lang === 'ar' ? 'مكتمل' : 'Completed'}
-          >
-            <Check size={14} strokeWidth={3} />
-          </span>
+          <DoneMark />
         ) : position ? (
           <span
             className="inline-flex items-center rounded-md border border-white/10 bg-black/45 px-2 py-0.5 font-mono text-[11px] sm:text-xs font-semibold text-[#e5e9f0] backdrop-blur-sm"

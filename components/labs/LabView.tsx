@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   FlaskConical,
   ExternalLink,
@@ -36,8 +36,9 @@ import {
   saveLabProgress,
   type LabProgress,
 } from '../../services/labProgress';
+import { gateTarget } from '../lesson/gate';
 import { submitLabFlag, type FailReason } from '../../services/completionService';
-import CompletionNotice, { failureText } from '../ui/CompletionNotice';
+import { failureText } from '../ui/CompletionNotice';
 
 interface LabViewProps {
   lab: ModuleLab;
@@ -45,15 +46,8 @@ interface LabViewProps {
   /** Keys the working state. Absent in the studio preview, which persists nothing. */
   moduleSlug?: string;
   isComplete?: boolean;
-  /** A self-check lab's finish button. A lab with flags is recorded by the
-   *  server when its last flag is accepted, with no button. */
-  onComplete?: () => void;
   /** Studio preview: real layout, real links, no writes and no completion. */
   preview?: boolean;
-  /** When a finish held by the server's pace clock goes again. */
-  pendingAt?: number | null;
-  /** Why the last finish did not go through. */
-  failure?: FailReason | null;
 }
 
 /* Gold is the lab accent throughout: green already means "lesson complete" and
@@ -77,7 +71,6 @@ const T = {
   simulation: { en: 'Network simulation', ar: 'محاكاة الشبكة' },
   expand: { en: 'Expand', ar: 'توسيع' },
   collapse: { en: 'Collapse', ar: 'تصغير' },
-  finished: { en: 'I finished this lab', ar: 'أنهيت هذا المختبر' },
   labDone: { en: 'Lab complete', ar: 'اكتمل المختبر' },
   submitFlags: { en: 'Submit your findings', ar: 'أرسل ما توصلت إليه' },
   submit: { en: 'Submit', ar: 'إرسال' },
@@ -324,10 +317,7 @@ const LabView: React.FC<LabViewProps> = ({
   lang,
   moduleSlug,
   isComplete = false,
-  onComplete,
   preview = false,
-  pendingAt = null,
-  failure = null,
 }) => {
   /* Every short text in the reader's language, or the other one where theirs
      was not written. Everything below reads the plain fields of this. */
@@ -607,46 +597,32 @@ const LabView: React.FC<LabViewProps> = ({
         </div>
       )}
 
-      {/* ── Finishing ── */}
+      {/* ── Finishing ──
+          A lab with flags is recorded by the server when its last flag is
+          accepted. One without is finished from the bar under the lesson. */}
       {flags.length > 0 ? (
-        <FlagBoard
-          lab={lab}
-          lang={lang}
-          moduleSlug={moduleSlug}
-          solved={progress.flagsSolved}
-          onSolved={(solved) => update(() => ({ flagsSolved: solved }))}
-          disabled={preview}
-        />
+        <div {...gateTarget}>
+          <FlagBoard
+            lab={lab}
+            lang={lang}
+            moduleSlug={moduleSlug}
+            solved={progress.flagsSolved}
+            onSolved={(solved) => update(() => ({ flagsSolved: solved }))}
+            disabled={preview}
+          />
+        </div>
       ) : null}
 
-      <div className="border-t border-[#263248] pt-4">
-        <AnimatePresence mode="wait">
-          {isComplete ? (
-            <motion.div
-              key="done"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#00a859]/20 bg-[#0f1f15] px-4 py-2.5 text-[#00a859]"
-            >
-              <CheckCircle2 size={16} />
-              <span className="text-sm font-medium">{t('labDone', lang)}</span>
-            </motion.div>
-          ) : flags.length === 0 ? (
-            <motion.div key="finish" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <Button
-                onClick={onComplete}
-                disabled={preview || !onComplete}
-                leftIcon={<CheckCircle2 size={16} />}
-              >
-                {t('finished', lang)}
-              </Button>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-        {!isComplete && (pendingAt || failure) && (
-          <CompletionNotice readyAt={pendingAt} failure={failure} className="mt-3" />
-        )}
-      </div>
+      {isComplete && (
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="inline-flex items-center gap-2 rounded-lg border border-[#00a859]/20 bg-[#0f1f15] px-4 py-2.5 text-[#00a859]"
+        >
+          <CheckCircle2 size={16} />
+          <span className="text-sm font-medium">{t('labDone', lang)}</span>
+        </motion.div>
+      )}
     </div>
   );
 };

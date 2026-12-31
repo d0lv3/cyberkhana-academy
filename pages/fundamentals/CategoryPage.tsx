@@ -3,14 +3,15 @@ import { Layers } from 'lucide-react';
 import EmptyState from '../../components/ui/EmptyState';
 import PageHeader from '../../components/ui/PageHeader';
 import ModuleCard from '../../components/fundamentals/ModuleCard';
+import { IslandContinue } from '../../components/fundamentals/ContinueStrip';
 import { useLang } from '../../contexts/LangContext';
 import { FundamentalModule } from '../../data/fundamentalsData';
+import { fundamentalsCrumb, moduleStandings } from '../../services/courseNav';
 
 interface CategoryPageProps {
   title: { en: string; ar: string };
   description: { en: string; ar: string };
   modules: FundamentalModule[];
-  backLabel?: string;
   icon?: React.ElementType;
   iconColor?: string;
 }
@@ -19,22 +20,22 @@ const CategoryPage: React.FC<CategoryPageProps> = ({
   title,
   description,
   modules,
-  backLabel,
   icon,
   iconColor = '#f3a43a',
 }) => {
-  const { lang, t } = useLang();
+  const { lang } = useLang();
 
   return (
     <div className="space-y-8">
       <PageHeader
-        backTo="/fundamentals"
-        backLabel={backLabel ?? t('sidebar.fundamentals')}
+        crumbs={[fundamentalsCrumb(lang), { label: title[lang] }]}
         icon={icon}
         iconColor={iconColor}
         title={title[lang]}
         subtitle={description[lang]}
       />
+
+      <IslandContinue read={() => moduleStandings(modules)} />
 
       {/* Module cards */}
       {modules.length === 0 ? (

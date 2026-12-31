@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import ImageCard from '../ui/ImageCard';
 import { Code, Lock } from 'lucide-react';
 import CardArt from './CardArt';
+import CardProgress, { DoneMark } from './CardProgress';
+import { useProgrammingDone } from '../../hooks/useCourseProgress';
 import { coverImageSrc } from '../../data/fundamentalsData';
 import { useLang } from '../../contexts/LangContext';
 import type { ProgrammingLanguage } from '../../data/programming/types';
@@ -37,7 +39,10 @@ const LanguageCard: React.FC<{ language: ProgrammingLanguage; index?: number }> 
   const navigate = useNavigate();
 
   const moduleCount = language.modules.length;
-  const conceptCount = language.modules.reduce((sum, m) => sum + m.concepts.length, 0);
+  const concepts = language.modules.flatMap((m) => m.concepts);
+  const conceptCount = concepts.length;
+  const done = useProgrammingDone(language.slug);
+  const doneCount = concepts.filter((c) => done.has(c.id)).length;
   const open = () => language.available && navigate(`/fundamentals/programming/${language.slug}`);
 
   return (
@@ -83,6 +88,7 @@ const LanguageCard: React.FC<{ language: ProgrammingLanguage; index?: number }> 
         >
           <Code size={12} /> {lang === 'ar' ? 'لغة' : 'Language'}
         </span>
+        {conceptCount > 0 && doneCount === conceptCount && <DoneMark />}
         {!language.available && (
           <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-black/55 px-2 py-0.5 text-xs font-semibold text-[#cbd3e1] backdrop-blur-sm">
             <Lock size={11} /> {lang === 'ar' ? 'قريباً' : 'Soon'}
@@ -110,6 +116,7 @@ const LanguageCard: React.FC<{ language: ProgrammingLanguage; index?: number }> 
             {language.description[lang]}
           </p>
         )}
+        <CardProgress count={doneCount} total={conceptCount} />
       </div>
     </ImageCard>
   );

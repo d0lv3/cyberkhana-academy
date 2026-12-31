@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { getNetworkingDone, getProgrammingDone, PROGRESS_EVENT } from '../services/progressService';
 
 /**
@@ -36,4 +36,18 @@ export function useNetworkingDone(): Set<string> {
 /** Finished concepts in one language, lessons and challenges alike. */
 export function useProgrammingDone(langSlug: string): Set<string> {
   return useDoneSet(() => getProgrammingDone(langSlug), [langSlug]);
+}
+
+/** For a page that reads progress as it draws: draws it again whenever any
+ *  changes, here or in another tab. */
+export function useProgressTick(): void {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener(PROGRESS_EVENT, tick);
+    window.addEventListener('storage', tick);
+    return () => {
+      window.removeEventListener(PROGRESS_EVENT, tick);
+      window.removeEventListener('storage', tick);
+    };
+  }, []);
 }

@@ -1,15 +1,15 @@
 import React, { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Activity, Wifi, Check, PlayCircle } from 'lucide-react';
+import { Activity, Wifi, Check } from 'lucide-react';
 import EmptyState from '../../components/ui/EmptyState';
 import PageHeader from '../../components/ui/PageHeader';
-import Button from '../../components/ui/EnhancedButton';
+import ContinueStrip, { StripDot } from '../../components/fundamentals/ContinueStrip';
 import ModuleCard from '../../components/fundamentals/ModuleCard';
 import NetworkingLessonCard from '../../components/fundamentals/NetworkingLessonCard';
 import { AuthorCredits, CreditGroup } from '../../components/ui/AuthorChip';
 import { useLang } from '../../contexts/LangContext';
 import { getNetworkingPath, type NetworkingUnitStop } from '../../data/networking';
 import { getFundamentalsByCategory } from '../../data/fundamentalsData';
+import { islandTrail } from '../../services/courseNav';
 import { useNetworkingDone } from '../../hooks/useCourseProgress';
 import { creditsOf } from '../../services/creatorTypes';
 import type { NetworkingLesson } from '../../components/network-sim/types';
@@ -24,16 +24,12 @@ const GRID = 'grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-
 const TRAIL_DONE = '#00a859';
 const TRAIL_TODO = '#33415e';
 
-/** A title short enough to sit in a button beside the summary. */
-const shortTitle = (s: string, max = 42) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
-
 /** "3 units" in either language; Arabic has its own forms for one and two. */
 const unitsLabel = (n: number, ar: boolean) =>
   ar ? (n === 1 ? 'مرحلة واحدة' : n === 2 ? 'مرحلتان' : `${n} مراحل`) : `${n} ${n === 1 ? 'unit' : 'units'}`;
 
 const NetworkingPage: React.FC = () => {
   const { lang, t } = useLang();
-  const navigate = useNavigate();
   const ar = lang === 'ar';
   const done = useNetworkingDone();
 
@@ -144,8 +140,7 @@ const NetworkingPage: React.FC = () => {
   return (
     <div className="space-y-8">
       <PageHeader
-        backTo="/fundamentals"
-        backLabel={t('sidebar.fundamentals')}
+        crumbs={islandTrail('networking', lang)}
         icon={Wifi}
         iconColor="#60a5fa"
         title={ar ? 'الشبكات' : 'Networking'}
@@ -167,35 +162,29 @@ const NetworkingPage: React.FC = () => {
       ) : (
         <>
           {/* ── Where you are, and the way on ── */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#263248] bg-[#121a2a] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[#9aa5bf]">
-              {path.units.length > 0 && (
-                <>
-                  <span className="font-semibold text-[#f3f6ff]">{unitsLabel(path.units.length, ar)}</span>
-                  <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-                </>
-              )}
-              <span className="font-semibold text-[#f3f6ff]">{lessonsLabel(total)}</span>
-              <span className="mx-2 text-[#4d5a73]" aria-hidden>·</span>
-              <span className={doneCount > 0 ? 'text-[#00a859]' : ''}>
-                {ar ? `أكملت ${doneCount}` : `${doneCount} done`}
-              </span>
-            </p>
-            {next ? (
-              <Button
-                size="sm"
-                onClick={() => navigate(`/fundamentals/networking/lesson/${next.slug}`)}
-                leftIcon={<PlayCircle size={15} />}
-              >
-                {doneCount === 0 ? (ar ? 'ابدأ: ' : 'Start: ') : ar ? 'تابع: ' : 'Continue: '}
-                {shortTitle(next.title[lang] || next.title.en)}
-              </Button>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#00a859]">
-                <Check size={16} /> {ar ? 'أكملت كل دروس الشبكات' : 'Every networking lesson is done'}
-              </span>
+          <ContinueStrip
+            count={doneCount}
+            total={total}
+            next={next && { title: next.title[lang] || next.title.en, route: `/fundamentals/networking/lesson/${next.slug}` }}
+            doneLabel={ar ? 'أكملت كل دروس الشبكات' : 'Every networking lesson is done'}
+          >
+            {path.units.length > 0 && (
+              <>
+                <span className="font-semibold text-[#f3f6ff]">{unitsLabel(path.units.length, ar)}</span>
+                <StripDot />
+              </>
             )}
-          </div>
+            {ar ? (
+              <>
+                الدروس: <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> من {total}
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-[#f3f6ff]">{doneCount}</span> of {total}{' '}
+                {total === 1 ? 'lesson' : 'lessons'}
+              </>
+            )}
+          </ContinueStrip>
 
           {/* ── The path: units down a dashed line, lessons along each ── */}
           {path.units.length > 0 && (
